@@ -70,6 +70,8 @@ $("buscar").addEventListener("click", async () => {
   // ---- Cálculo con el pipeline real
   const publicaciones = mediciones.flatMap(aPublicaciones);
   const r = calcular(publicaciones, { objetivo: ficha, hoy: new Date().toISOString().slice(0, 10), cotizacionDolar: null, estadoBuscado: estado });
+  ultimoResumen = armarResumen($<HTMLInputElement>("producto").value, estado, total, !!guardada, mediciones, r);
+  $("copiar-caja").hidden = false;
   const caja = $("calculo");
   caja.hidden = false;
   const motivos = new Map<string, number>();
@@ -80,4 +82,28 @@ $("buscar").addEventListener("click", async () => {
     <details open><summary>Precios usados (${r.usadas.length})</summary><table>${r.usadas.map((u) => `<tr><td>${esc(u.publicacion.titulo.slice(0, 70))}</td><td>${esc(u.publicacion.fuente)}</td><td>${formatoPesos(u.precioPesos)}</td></tr>`).join("")}</table></details>
     <details><summary>Descartados por motivo</summary><table>${[...motivos].sort((a, b) => b[1] - a[1]).map(([mo, n]) => `<tr><td>${n}</td><td>${esc(mo)}</td></tr>`).join("")}</table></details>
     <p class="chico">Dispersión (mínimo–máximo de los usados): ${r.usadas.length ? formatoPesos(Math.min(...r.usadas.map((u) => u.precioPesos))) + " – " + formatoPesos(Math.max(...r.usadas.map((u) => u.precioPesos))) : "—"}</p>`;
+});
+
+// ---- Botón: copia un resumen de TODO (tiempo, fuentes, cálculo, usados, descartados) para pegarlo en el chat
+let ultimoResumen = "";
+function armarResumen(titulo: string, estado: string, total: number, desdeCache: boolean, mediciones: Awaited<ReturnType<typeof consultarTodas>>, r: ReturnType<typeof calcular>): string {
+  const L: string[] = [];
+  L.push(`# RESUMEN DE LA PRUEBA (versión ${__VERSION__})`);
+  L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde caché)" : ""} (criterio 10 s)`);
+  mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALLÓ (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1000).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
+  L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN NÚMERO: ${r.cantidad} precios comparables (hacen falta 3)`);
+  const prec = r.usadas.map((u) => u.precioPesos);
+  if (prec.length) L.push(`rango usado: ${formatoPesos(Math.min(...prec))} a ${formatoPesos(Math.max(...prec))}`);
+  (Object.entries(r.medianaPorVendedor) as Array<[string, { mediana: number; cantidad: number }]>).forEach(([v, d]) => L.push(`mediana ${v}: ${formatoPesos(d.mediana)} (${d.cantidad})`));
+  L.push(`## PRECIOS USADOS (${r.usadas.length})`);
+  r.usadas.forEach((u) => L.push(`- ${formatoPesos(u.precioPesos)} | ${u.publicacion.fuente} | ${u.publicacion.titulo.slice(0, 80)}`));
+  const porMotivo = new Map<string, string[]>();
+  r.descartadas.forEach((d) => porMotivo.set(d.motivo, [...(porMotivo.get(d.motivo) ?? []), `${formatoPesos(d.publicacion.precio)} ${d.publicacion.titulo.slice(0, 60)}`]));
+  L.push(`## DESCARTADOS (${r.descartadas.length})`);
+  [...porMotivo].sort((a, b) => b[1].length - a[1].length).forEach(([mo, ej]) => L.push(`- ${ej.length}× ${mo}. Ej: ${ej.slice(0, 3).join(" || ")}`));
+  return L.join("\n");
+}
+$("copiar-resumen").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(ultimoResumen);
+  $("resumen-msg").textContent = "Copiado. Pegalo en el chat.";
 });

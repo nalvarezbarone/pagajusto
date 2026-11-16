@@ -147,3 +147,22 @@ describe("tiendas que devuelven de todo: el filtro deja solo las consolas (caso 
     expect(r.descartadas).toHaveLength(4);
   });
 });
+
+describe("de la tarjeta de Mercado Libre al estado", () => {
+  it("usado y reacondicionado salen de item_condition; sin marca es nuevo", () => {
+    const m = { fuente: ml, ok: true, ms: 1, url: "x", items: [
+      { titulo: "Consola Sony Playstation 5 Slim Digital", precio: 1869999, moneda: "ARS" as const, url: null, texto: "condicion:nuevo", origen: "json-embebido" as const },
+      { titulo: "Consola Sony Playstation 5 Slim Digital", precio: 1300000, moneda: "ARS" as const, url: null, texto: "condicion:usado", origen: "json-embebido" as const },
+      { titulo: "Consola Sony Playstation 5 Slim Digital", precio: 1100000, moneda: "ARS" as const, url: null, texto: "condicion:reacondicionado", origen: "json-embebido" as const },
+    ] };
+    expect(aPublicaciones(m).map((p) => p.estado)).toEqual(["nuevo", "usado", "reacondicionado"]);
+  });
+  it("buscando usado, entra el usado y se descartan nuevo y reacondicionado", () => {
+    const objetivo = identificar("PS5 Slim Digital");
+    const mk = (t: string, p: number, cond: string) => ({ titulo: t, precio: p, moneda: "ARS" as const, url: null, texto: "condicion:" + cond, origen: "json-embebido" as const });
+    const m = { fuente: ml, ok: true, ms: 1, url: "x", items: [mk("Sony PS5 Slim Digital", 1869999, "nuevo"), mk("Sony PS5 Slim Digital", 1300000, "usado"), mk("Sony PS5 Slim Digital", 1100000, "reacondicionado")] };
+    const r = calcular(aPublicaciones(m), { objetivo, hoy: "2026-11-16", cotizacionDolar: null, estadoBuscado: "usado" });
+    expect(r.cantidad).toBe(1);
+    expect(r.descartadas.map((d) => d.motivo)).toEqual(expect.arrayContaining(["es nuevo (estás buscando usado)", "reacondicionado (se compara por separado)"]));
+  });
+});

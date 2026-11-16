@@ -193,3 +193,12 @@ describe("DATOS REALES del diagnóstico del dueño (16/11/2026)", () => {
     expect(extraerJsonEmbebido(document, "https://listado.mercadolibre.com.ar/x").map((x) => x.precio)).toEqual([1869999, 1999999, 1899999]);
   });
 });
+
+describe("Mercado Libre: estado desde item_condition (fragmento real del diagnóstico)", () => {
+  const tarjeta = (titulo: string, valor: number, cond?: string) => `{"id":"POLYCARD","polycard":{"metadata":{"id":"MLA1","url":"www.mercadolibre.com.ar/x/p/MLA1"},"components":[{"type":"title","id":"title","title":{"text":"${titulo}"}},{"type":"seller","id":"seller","seller":{"text":"Vendedor"}},{"type":"price","id":"price_v2","price":{"current_price":{"value":${valor},"currency":"ARS"}}},{"type":"promotions","id":"promotions","promotions":[{"type":"coupon","text":"{1} con Cupón","values":[{"key":"1","type":"price","price":{"value":184000,"currency":"ARS"}}]}]},{"type":"shipping_v2","id":"shipping_v2","shipping_v2":[{"version":"1","text":"{next_day_free_shipping}","values":[]}]}${cond ? `,{"type":"item_condition","id":"item_condition","item_condition":{"text":"${cond}"}}` : ""}]}}`;
+  const texto = `0:{"results":[${tarjeta("Consola Sony Playstation 5 Slim Digital", 1869999)},${tarjeta("Sony Playstation 5 Slim 1tb usada impecable", 1300000, "Usado")},${tarjeta("Sony Playstation 5 825gb Standard", 1100000, "Reacondicionado")}]}`;
+  it("lee la condición aunque esté lejos del título (después de promociones y envío)", () => {
+    const r = extraerPolycardsPorTexto(texto, "https://listado.mercadolibre.com.ar/x");
+    expect(r.map((x) => /condicion:(\S+)/.exec(x.texto)?.[1])).toEqual(["nuevo", "usado", "reacondicionado"]);
+  });
+});

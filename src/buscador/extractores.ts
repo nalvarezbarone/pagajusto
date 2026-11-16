@@ -297,10 +297,13 @@ export function extraerPolycardsPorTexto(texto: string, base: string): ItemCrudo
     let url: string | null = null;
     if (mu) { try { url = JSON.parse(`"${mu[1]}"`); } catch { url = mu[1]; } }
     const precio = Number(mp[1]);
+    // Estado: Mercado Libre lo marca con un componente propio al final de cada tarjeta: {"type":"item_condition","item_condition":{"text":"Usado"}}. Sin ese componente, es nuevo.
+    const mc = ventana.match(/"item_condition":\{"text":"((?:[^"\\]|\\.)*)"/);
+    const condicion = (mc?.[1] ?? "").toLowerCase();
     const clave = `${titulo}|${precio}`;
     if (!precio || titulo.length < 8 || vistos.has(clave)) return;
     vistos.add(clave);
-    salida.push({ titulo: String(titulo).slice(0, 200), precio, moneda: /^u/i.test(mp[2]) ? "USD" : "ARS", url: abs(url, base), texto: ventana.slice(0, 1500).toLowerCase(), origen: "json-embebido" });
+    salida.push({ titulo: String(titulo).slice(0, 200), precio, moneda: /^u/i.test(mp[2]) ? "USD" : "ARS", url: abs(url, base), texto: `${ventana.slice(0, 1500).toLowerCase()} condicion:${condicion || "nuevo"} ${String(url ?? "").toLowerCase()}`, origen: "json-embebido" });
   });
   return salida;
 }

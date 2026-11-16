@@ -146,7 +146,10 @@ export function aPublicaciones(m: Medicion): Publicacion[] {
   return m.items.map((i): Publicacion => {
     const t = identificar(i.titulo);
     const texto = i.texto.toLowerCase();
-    const estado = t.estado ?? (/\busado\b/.test(texto) ? "usado" : /reacondicionad/.test(texto) ? "reacondicionado" : m.fuente.estadoPorDefecto);
+    // Prioridad: lo que dice la propia tarjeta ("condicion:usado" en Mercado Libre) > lo que dice el título > texto suelto > supuesto de la fuente.
+    const cond = texto.match(/condicion:(\S+)/)?.[1];
+    const deTarjeta = cond === "usado" ? "usado" : cond?.startsWith("reacondicionad") ? "reacondicionado" : cond === "nuevo" ? "nuevo" : null;
+    const estado = deTarjeta ?? t.estado ?? (/\busado\b/.test(texto) ? "usado" : /reacondicionad/.test(texto) ? "reacondicionado" : m.fuente.estadoPorDefecto);
     return {
       titulo: i.titulo, precio: i.precio, moneda: i.moneda, tipoPrecio: "contado",
       fuente: m.fuente.fuente, vendedor: m.fuente.vendedor, hayStock: !i.agotado && !/agotado|sin stock/.test(texto), fecha: null, estado,

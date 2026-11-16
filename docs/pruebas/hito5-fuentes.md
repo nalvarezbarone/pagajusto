@@ -63,3 +63,10 @@
 - **Error mío encontrado:** un videojuego como "Forza Horizon 5 - Xbox Series X" se tomaba por una consola. Cambio: si antes del nombre de la consola hay otras palabras (ej. el nombre de un juego), o dice "para/compatible con Xbox…", no es la consola. Cubierto con pruebas (títulos reales de Megatone).
 - **Cambio:** si se busca **Usado**, no se consultan las tiendas (solo Mercado Libre): menos consultas y sin sentido consultar donde no hay usados.
 - **Pendiente:** ver cómo marca Mercado Libre el estado "Usado" dentro de sus resultados (el diagnóstico ahora trae las apariciones de "usado"). Si no lo marca, hay que usar el filtro de condición en la URL.
+
+## Ronda 7 — versión 46d8a47: cómo marca Mercado Libre el estado (16/11/2026)
+
+- Mercado Libre marca el estado con un **componente propio al final de cada tarjeta**: `{"type":"item_condition","id":"item_condition","item_condition":{"text":"Usado"}}`. Sin ese componente el producto es nuevo. 26 apariciones de "usado/reacondicionado" en la búsqueda de PS5 y 28 en la de Xbox. La URL también delata ("…-excelente-reacondicionado/…").
+- **Error mío:** el lector solo miraba los primeros 1.500 caracteres de cada producto y la condición está más lejos (después de precio, promociones y envío), así que los usados se contaban como nuevos. Corregido: se lee `item_condition` de toda la tarjeta; prioridad: tarjeta > título > texto > supuesto de la fuente.
+- Frávega (15) y Megatone (9 PS5 / 56 Xbox, con su aviso "No hay resultados para… te mostramos opciones") se mantienen. Frávega devuelve precios con centavos ("$4.862.075,75"): se leen bien.
+- Nuevo botón **"Copiar resumen de resultados"** en la página de pruebas: copia tiempo, fuentes, precio justo, precios usados y descartados por motivo, para no depender de capturas.
