@@ -102,6 +102,53 @@ function dibujarFila(f: Fila, urlImagen: string): void {
   actualizarResumen();
 }
 
+/** Prepara versiones de la imagen: los flyers con fondo de color o letras decoradas suelen leerse mejor así. */
+async function variantes(archivo: File): Promise<Blob[]> {
+  const bmp = await createImageBitmap(archivo);
+  const escala = Math.min(3, Math.max(1, 1800 / bmp.width));
+  const w = Math.round(bmp.width * escala);
+  const h = Math.round(bmp.height * escala);
+  const hacer = async (modo: "gris" | "invertida"): Promise<Blob> => {
+    const c = new OffscreenCanvas(w, h);
+    const g = c.getContext("2d")!;
+    g.drawImage(bmp, 0, 0, w, h);
+    const img = g.getImageData(0, 0, w, h);
+    const d = img.data;
+    // Pasamos a gris y estiramos el contraste (lo más oscuro a negro, lo más claro a blanco).
+    let min = 255, max = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      d[i] = v;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    const rango = Math.max(1, max - min);
+    for (let i = 0; i < d.length; i += 4) {
+      let v = ((d[i] - min) * 255) / rango;
+      if (modo === "invertida") v = 255 - v;
+      d[i] = d[i + 1] = d[i + 2] = v;
+      d[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return c.convertToBlob({ type: "image/png" });
+  };
+  const resultado = [archivo as Blob, await hacer("gris"), await hacer("invertida")];
+  bmp.close();
+  return resultado;
+}
+
+const ETIQUETA_TIPO = { base: "", cuota: "cuota", "otra-opcion": "otra opción de compra", "sin-impuestos": "sin impuestos" } as const;
+
+/** Primero el precio base, después los demás con su etiqueta. */
+function etiquetar(l: ReturnType<typeof leerPrecios>): string[] {
+  const ordenados = [...l.precios].sort((a, b) => Number(b === l.base) - Number(a === l.base));
+  return ordenados.map((p) => {
+    const monto = p.moneda === "USD" ? `${p.valor} dólares` : p.posibleDolares ? `${p.valor} (¿dólares? monto bajo para pesos)` : formatoPesos(p.valor);
+    const etiqueta = p === l.base ? "PRECIO BASE: " : `(${ETIQUETA_TIPO[p.tipo]}) `;
+    return etiqueta + monto;
+  });
+}
+
 async function procesar(archivos: FileList | File[]): Promise<void> {
   // Copiamos la lista ya mismo: si no, al vaciar el selector de archivos se pierde.
   const lista = Array.from(archivos);
@@ -111,14 +158,21 @@ async function procesar(archivos: FileList | File[]): Promise<void> {
     const url = URL.createObjectURL(archivo);
     $("estado-motor").textContent = `Leyendo ${archivo.name}…`;
     const t0 = performance.now();
-    const { data } = await w.recognize(archivo);
+    // Varias pasadas: original, gris con contraste, e invertida. Se juntan los textos y se buscan precios en todos.
+    const textos: string[] = [];
+    await w.setParameters({ tessedit_pageseg_mode: "11" as never }); // texto suelto (típico de flyers)
+    for (const version of await variantes(archivo)) {
+      const { data } = await w.recognize(version);
+      textos.push(data.text.trim());
+    }
     const segundos = (performance.now() - t0) / 1000;
-    const lectura = leerPrecios(data.text);
+    const textoTotal = textos.map((t, i) => `--- pasada ${i + 1} ---\n${t}`).join("\n\n");
+    const lectura = leerPrecios(textos.join("\n\n"));
     const f: Fila = {
       nombre: archivo.name,
       segundos,
-      texto: data.text.trim(),
-      precios: lectura.precios.map((p) => p.texto + (p.moneda === "ARS" ? ` (${formatoPesos(p.valor)})` : " (dólares)")),
+      texto: textoTotal,
+      precios: etiquetar(lectura),
       porPrivado: lectura.porPrivado,
       veredicto: null,
       nota: "",
