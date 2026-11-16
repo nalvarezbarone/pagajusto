@@ -127,3 +127,82 @@ describe("tiendas que devuelven de todo con la palabra 'xbox' (caso real, Megato
     "Consola de juegos Sony PS5 Pro 2TB",
   ])("%s → SÍ es una consola", (titulo) => expect(identificar(titulo).esConsola).toBe(true));
 });
+
+describe("TÍTULOS REALES de la prueba del dueño (16/11/2026)", () => {
+  it.each([
+    "Base Vertical Consola PS5 Slim",
+    "Stand Dehuka Compatible Con Ps5 Slim Y Ps5 Pro Con Ranuras Para 11 Discos",
+    "Hub Usb Compatibles Con Ps5 Slim 5 Puertos Expansor Dehuka",
+    "Kit 3 En 1 Ps5 Slim Dobe Cooler + Base + Soporte Tp5-3538",
+    "Soporte Horizontal Dobe Para Ps5 Slim Tp5-3582 Acrilico - NEGRO TRANSPARENTE",
+    "control inalámbrico rgb compatible con ps5 slim dehuka",
+    "stand compatible con ps5 slim y ps5 pro dehuka",
+    "ps5 digital disc drive playstation",
+    "lectora disco consola sony 5 ps5 playstation",
+  ])("%s → NO es la consola", (t) => expect(identificar(t).esConsola).toBe(false));
+
+  it.each([
+    "playstation ps5 slim digital 825gb sony",
+    "PlayStation PS5 Slim digital 825GB",
+    "Ps5 Playstation 5 Slim Edicion Digital 1Tb Blanco",
+    "Consola Ps5 Slim, Con Lectora De 1tb + Fc 26 Dig, Marca Sony, Color Blanco.",
+    "Consola de juegos Sony PS5 Pro 2TB",
+    "Consola Sony Playstation 5 Slim Blanco 4k 825 Gb Digital",
+  ])("%s → SÍ es la consola", (t) => expect(identificar(t).esConsola).toBe(true));
+
+  it("'con lectora de 1tb' es la edición con disco, no el accesorio", () => {
+    expect(identificar("Consola Ps5 Slim, Con Lectora De 1tb").edicion).toBe("disco");
+  });
+  it("'Astro' solo, en un pack de PS5, es Astro Bot", () => {
+    expect(identificar("ps5 standard gran turismo 7 + astro playstation").paquete).toEqual(["astro-bot", "gran-turismo-7"]);
+  });
+  it("el pack con 2 dualsense no se compara con el de 1 joystick", () => {
+    const objetivo = identificar("PS5 Slim Standard + Astro Bot + Gran Turismo 7");
+    const dos = identificar("Sony Playstation 5 Slim Fisica 1tb Con 2 Dualsense Blanco");
+    expect(dos.esConsola).toBe(true);
+    expect(dos.joysticks).toBe(2);
+    expect(identificar("Consola PS5 Slim + dos joystick").joysticks).toBe(2);
+    expect(identificar("Consola PS5 Slim").joysticks).toBe(1);
+    expect(mismoProducto(identificar("PS5 Slim Fisica 1tb"), dos).motivo).toBe("otra cantidad de joysticks");
+    expect(objetivo.joysticks).toBe(1);
+  });
+  it("el paquete que buscamos, tal como lo escribe Megatone, es el mismo producto", () => {
+    const objetivo = identificar("PS5 Slim Standard + Astro Bot + Gran Turismo 7");
+    expect(mismoProducto(objetivo, identificar("ps5 standard gran turismo 7 + astro playstation")).igual).toBe(true);
+  });
+});
+
+describe("RESUMEN REAL del dueño (16/11/2026): errores del filtro corregidos", () => {
+  it.each([
+    ["Sony Playstation 5 Slim Fisica 1tb Con 2 Dualsense Blanco", "disco"],
+    ["Consola Playstation Ps5 Slim Disco 1tb Fortnite Bundle Blanco", "disco"],
+    ["Consola Física Playstation 5 Slim, 2 Controles Ps5 National", "disco"],
+    ["Consola Ps5 5 Slim Con Lectora + Gow Ragnarok Ps5 Soy Gamer", "disco"],
+    ["Consola Ps5 Slim Digital + Juego Digital A Eleccion Sg", "digital"],
+    ["Consola Playstation 5 Slim Sin Lector 825gb", "digital"],
+    ["PS5 Slim Standard + Astro Bot + Gran Turismo 7", "disco"],
+  ])("edición de %s → %s", (t, e) => expect(identificar(t).edicion).toBe(e));
+
+  it("'1 Control' dentro del pack NO la convierte en joystick suelto (antes se descartaba por error)", () => {
+    const f = identificar("Consola Playstation 5 Slim Disco Spiderman - Ps5 1 Control C/ Juego");
+    expect(f.esConsola).toBe(true);
+    expect(f.paquete).toEqual(["spider-man"]);
+  });
+  it("'+ dos joystick' dentro del pack", () => expect(identificar("Consola PS5 Slim + dos joystick").esConsola).toBe(true));
+  it("un joystick suelto sigue excluido", () => {
+    expect(identificar("Joystick Inalámbrico Bluetooth Compatible Con Ps5 Slim Pro").esConsola).toBe(false);
+    expect(identificar("Control PS5 DualSense Blanco").esConsola).toBe(false);
+  });
+});
+
+describe("modelo no indicado: se acepta con un supuesto declarado", () => {
+  const objetivo = identificar("PS5 Slim Digital + Astro Bot + Gran Turismo 7");
+  it("'Consola Ps5 Digital + Juegos Astro Bot + Gran Turismo 7' (sin 'Slim')", () => {
+    const r = mismoProducto(objetivo, identificar("Consola Ps5 Digital + Juegos Astro Bot + Gran Turismo 7"));
+    expect(r.igual).toBe(true);
+    expect(r.supuestos?.[0]).toContain("no dice el modelo");
+  });
+  it("si dice OTRO modelo, se descarta igual", () => {
+    expect(mismoProducto(objetivo, identificar("Consola PS5 Pro Digital + Astro Bot + Gran Turismo 7")).motivo).toBe("otro modelo");
+  });
+});

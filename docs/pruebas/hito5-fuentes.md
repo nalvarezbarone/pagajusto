@@ -70,3 +70,19 @@
 - **Error mío:** el lector solo miraba los primeros 1.500 caracteres de cada producto y la condición está más lejos (después de precio, promociones y envío), así que los usados se contaban como nuevos. Corregido: se lee `item_condition` de toda la tarjeta; prioridad: tarjeta > título > texto > supuesto de la fuente.
 - Frávega (15) y Megatone (9 PS5 / 56 Xbox, con su aviso "No hay resultados para… te mostramos opciones") se mantienen. Frávega devuelve precios con centavos ("$4.862.075,75"): se leen bien.
 - Nuevo botón **"Copiar resumen de resultados"** en la página de pruebas: copia tiempo, fuentes, precio justo, precios usados y descartados por motivo, para no depender de capturas.
+
+## Ronda 8 — PRIMER RESUMEN REAL (versión 1077be3, 16/11/2026)
+
+**Producto:** PS5 Slim Standard + Astro Bot + Gran Turismo 7 · Nuevo · modo A.
+- ✔ **Tiempo total: 2,5 s** (criterio: 10 s o menos) — ML 48 productos en 2,4 s; Frávega 15 en 2,1 s; Megatone 6 en 1,5 s (con ventana).
+- ✘ **SIN NÚMERO: 1 precio comparable de 68** (hacen falta 3). Mediana imposible.
+
+**Descartados (68):** 27 otra edición · 11 paquete no reconocido · 8 "no dice si es digital o con disco" · 7 otro modelo · 5 otro paquete · 4 accesorio · 3 joystick suelto · 3 "título empieza con otro nombre".
+
+**Análisis:** el filtro acierta en la mayoría (stands, hubs, cables, juegos, joysticks sueltos, otras ediciones, otros paquetes). Errores míos encontrados y corregidos (con los títulos reales como pruebas):
+1. **"Disco / Física / Lectora" no se entendían como edición con disco** → 8 productos caían en "no dice si es digital o con disco". Ahora sí; "sin lector" = digital.
+2. **"1 Control" / "+ dos joystick" dentro del pack** se tomaban por joystick suelto. Ahora el joystick *después* del nombre de la consola, con otras marcas de consola, es parte del pack.
+3. **Modelo no indicado ("Consola Ps5 Digital + Juegos…" sin la palabra Slim)** descartaba todo como "otro modelo". Ahora se acepta con un **supuesto declarado** ("no dice el modelo") y, si más de la mitad de los precios usados descansa en él, **la confianza baja un nivel**. *Decisión a confirmar con el dueño: se aparta de la regla estricta del documento ("comparar solo con lo que sí lo es").*
+4. Reglas nuevas: packs con 2 joysticks no se comparan con los de 1 (distorsionan el precio); "Astro" solo = Astro Bot; lectoras externas ("lectora disco consola…", "disc drive") son accesorios; "Consola Física…", "Consola Digital…" ya no se descartan por el prefijo.
+
+**Limitación estructural (no es un error):** un paquete tan específico (Standard + Astro Bot + GT7, edición de disco) tiene pocos vendedores. El documento ya advertía que la dispersión de ese caso era grande. 27 de 68 resultados son la edición *Digital* del mismo pack. Para probar el número conviene también el caso "PS5 Slim Digital + Astro Bot + GT7", donde el documento observó coincidencia de precios.

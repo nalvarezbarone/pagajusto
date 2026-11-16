@@ -23,23 +23,26 @@ export interface Ficha {
   paqueteNoReconocido: boolean;
   estado: EstadoTitulo | null;
   gradoUsado: GradoUsado | null;
+  /** Cantidad de joysticks que incluye el pack (1 si no dice nada). Un pack con 2 cuesta más: no se compara con uno de 1. */
+  joysticks: number;
 }
 
 const sinAcentos = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 // Cosas que NO son la consola. Se revisan primero.
 const EXCLUSIONES: Array<[RegExp, string]> = [
-  [/\b(funda|case|carcasa|skin|vinilo|soporte|base de carga|estacion de carga|cargador|cable|hdmi|tarjeta de memoria|ssd|disco rigido)\b/, "accesorio"],
+  [/\b(funda|case|carcasa|skin|vinilo|soporte|base|stand|hub|cooler|ventilador|vertical|dock|organizador|protector|cubierta|tapa|kit|expansor|adaptador|base de carga|estacion de carga|cargador|cable|hdmi|tarjeta de memoria|ssd|hdd|disco rigido|disco externo|disc drive|disk drive|unidad de disco|lectora? de discos?)\b/, "accesorio"],
   [/\b(headset|auricular(?:es)?|camara|vr2?|lentes|volante|teclado|mouse)\b/, "accesorio"],
   [/\b(joystick|joystics|control(?:ador)?(?: inalambrico)?|mando|dualsense|dualshock|gamepad)\b(?!.*\b(?:consola|console)\b)/, "joystick/control suelto"],
   [/\b(solo caja|caja vacia|solo la caja|sin consola|para repuesto|repuestos?|para reparar|no funciona|no enciende|defectuos[ao])\b/, "caja vacía / repuesto / con fallas"],
   [/\b(juego|juegos|disco de juego|cd)\s+(?:de |para |del )?(?:ps5|ps4|playstation|xbox|switch|nintendo)\b(?!.*\bconsola\b)/, "juego suelto"],
   [/^\s*(?:juego|videojuego)\b/, "juego suelto"],
+  [/^\s*(?:lectora?|unidad|disc drive)\b/, "accesorio (lectora / unidad de disco)"],
 ];
 
 // Juegos de paquetes conocidos. Se pueden ir sumando; lo que no esté acá baja la confianza.
 const JUEGOS: Array<[RegExp, string]> = [
-  [/astro\s?bot/, "astro-bot"],
+  [/\bastro(?:\s?bot)?\b(?!\s?a\d)/, "astro-bot"],
   [/gran turismo(?: 7)?|\bgt\s?7\b/, "gran-turismo-7"],
   [/fortnite/, "fortnite"],
   [/spider-?man|spiderman/, "spider-man"],
@@ -71,6 +74,7 @@ export function identificar(tituloOriginal: string): Ficha {
     paqueteNoReconocido: false,
     estado: null,
     gradoUsado: null,
+    joysticks: 1,
   };
 
   // 1) Familia (se anota DÓNDE aparece en el título: un nombre de consola al final suele ser un juego o accesorio "para" esa consola)
@@ -91,7 +95,12 @@ export function identificar(tituloOriginal: string): Ficha {
     const m = regex.exec(t);
     if (m) {
       // "Consola PS5 + 2 joystick" / "con joystick" / "incluye control": el joystick viene en el pack, no es el producto.
-      if (motivo === "joystick/control suelto" && /(\+|\bcon\b|\bincluye\b|\by\b)\s*(\d+\s*)?$/.test(t.slice(0, m.index))) continue;
+      if (motivo === "joystick/control suelto") {
+        // Dentro del pack: "consola ps5 + 2 joystick", "con dos dualsense", "- ps5 1 control": el joystick viene DESPUÉS del nombre de la consola y el título tiene otras marcas de consola.
+        const marcasDeConsola = /\b(consola|slim|pro|digital|standard|disco|fisic[ao]|lectora|825\s?gb|1\s?tb|2\s?tb|bundle|pack|combo)\b/.test(t);
+        if (posFamilia >= 0 && m.index > posFamilia && marcasDeConsola) continue;
+        if (/(\+|\bcon\b|\bincluye\b|\by\b)\s*((\d+|un|uno|dos|tres|cuatro)\s*)?$/.test(t.slice(0, m.index))) continue;
+      }
       ficha.excluidoPor = motivo;
       return ficha;
     }
@@ -102,16 +111,16 @@ export function identificar(tituloOriginal: string): Ficha {
   }
   // Si antes del nombre de la consola hay OTRAS palabras (que no sean "consola", la marca, "nueva", "vendo"…), el título empieza con otro nombre:
   // es un videojuego o un accesorio ("Forza Horizon 5 - Xbox Series X", "Cable para PS5"), no la consola.
-  if (!/\b(?:consola|console)\b/.test(t) && posFamilia > 0) {
-    const permitidas = /^(?:sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
-    const sobrantes = t.slice(0, posFamilia).split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
+  if (posFamilia > 0) {
+    const permitidas = /^(?:consolas?|console|fisic[ao]|digital|disco|lectora?|slim|pro|standard|edicion|edition|blanc[ao]|negr[ao]|\d+(?:gb|tb)|4k|sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
+    const sobrantes = t.slice(0, posFamilia).replace(/consolas? de (?:video)?juegos/g, "consola").split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
     if (sobrantes.length > 0) {
       ficha.excluidoPor = "videojuego o accesorio (el título empieza con otro nombre antes de la consola)";
       return ficha;
     }
   }
   // "… para Xbox Series X|S", "compatible con PS5": es algo PARA la consola.
-  if (!/\b(?:consola|console)\b/.test(t) && /\b(?:para|compatible con|compatible|for)\s+(?:la\s+|el\s+)?(?:consola\s+)?(?:ps5|playstation|xbox|switch|nintendo)/.test(t)) {
+  if (!/\b(?:consola|console)\b/.test(t) && /\b(?:para|compatibles?(?: con)?|for)\s+(?:la\s+|el\s+)?(?:consola\s+)?(?:ps5|playstation|xbox|switch|nintendo)/.test(t)) {
     ficha.excluidoPor = "accesorio o juego para la consola";
     return ficha;
   }
@@ -132,9 +141,11 @@ export function identificar(tituloOriginal: string): Ficha {
   }
 
   // 4) Edición (PS5 y Xbox Series X; la Series S y Switch no tienen esa distinción)
-  if (/\b(digital|digital edition|sin lector|sin disco)\b/.test(t)) ficha.edicion = "digital";
-  else if (/\b(con lector|con disco|disc edition|edicion con disco|lectora|standard disc)\b/.test(t)) ficha.edicion = "disco";
-  else if (/\bstandard\b/.test(t) && ficha.familia === "ps5") ficha.edicion = "disco"; // "Standard" de PS5 = con lector (suposición de Sony; ver docs)
+  //    Digital: "digital", "sin lector". Con disco: "disco", "física", "lectora", "con lector". Una consola PS5 "Standard" es la de disco (suposición).
+  if (/\b(sin (?:lector|lectora|disco|unidad)|edicion digital|digital edition|solo digital)\b/.test(t)) ficha.edicion = "digital";
+  else if (/\b(fisic[ao]|con (?:lector|lectora|disco|unidad)|lectora|lector|disco|disc edition|edicion con disco|standard disc)\b/.test(t)) ficha.edicion = "disco";
+  else if (/\bdigital\b/.test(t)) ficha.edicion = "digital";
+  else if (/\bstandard\b/.test(t) && ficha.familia === "ps5") ficha.edicion = "disco";
 
   // 5) Capacidad
   const cap = t.match(/\b(\d{3,4})\s?gb\b|\b(\d)\s?tb\b/);
@@ -149,6 +160,11 @@ export function identificar(tituloOriginal: string): Ficha {
   if (/\b(detalles?|falla[s]?|rayon(?:es)?|rota|roto|reparad[ao]|piezas cambiadas|sin garantia de funcionamiento|desgaste fuerte|golpe[s]?|fisura)\b/.test(t)) ficha.gradoUsado = "con-detalles";
   else if (/\b(como nuev[ao]|impecable|con caja|caja original|poco uso|\d+ meses? de uso|casi nuev[ao])\b/.test(t)) ficha.gradoUsado = "como-nuevo";
   else if (/\b(buen estado|muy buen estado|funciona perfecto|funciona bien|marcas? de uso|detalles? esteticos? minimos?)\b/.test(t)) ficha.gradoUsado = "buen-estado";
+
+  // 6c) Joysticks incluidos: "con 2 dualsense", "2 joysticks", "dos controles"
+  const NUM: Record<string, number> = { un: 1, uno: 1, dos: 2, tres: 3, cuatro: 4 };
+  const mj = t.match(/\b(\d|un|uno|dos|tres|cuatro)\s*(?:joysticks?|joystics|controles|controllers?|mandos|dualsense|dualshock)\b/);
+  if (mj) ficha.joysticks = /^\d$/.test(mj[1]) ? Number(mj[1]) : NUM[mj[1]] ?? 1;
 
   // 7) Paquete de juegos
   const encontrados = new Set<string>();
@@ -178,17 +194,24 @@ export function identificar(tituloOriginal: string): Ficha {
   return ficha;
 }
 
-/** ¿Son "el mismo producto"? Solo compara lo que está bien definido en ambas fichas. */
-export function mismoProducto(objetivo: Ficha, otra: Ficha): { igual: boolean; motivo?: string } {
+/**
+ * ¿Son "el mismo producto"? Solo compara lo que está bien definido en ambas fichas.
+ * Si la otra publicación NO dice el modelo (ej. "Consola PS5 + juegos" sin la palabra "Slim"), se la acepta pero queda anotado como supuesto:
+ * muchos vendedores lo omiten y, si se descartaran todos, casi nunca habría suficientes precios. Decisión a confirmar con el dueño.
+ */
+export function mismoProducto(objetivo: Ficha, otra: Ficha): { igual: boolean; motivo?: string; supuestos?: string[] } {
+  const supuestos: string[] = [];
   if (!otra.esConsola) return { igual: false, motivo: otra.excluidoPor ?? "no es una consola" };
   if (objetivo.familia !== otra.familia) return { igual: false, motivo: "otra familia de consola" };
-  if (objetivo.modelo && otra.modelo !== objetivo.modelo) return { igual: false, motivo: "otro modelo" };
+  if (objetivo.modelo && otra.modelo && otra.modelo !== objetivo.modelo) return { igual: false, motivo: "otro modelo" };
+  if (objetivo.modelo && !otra.modelo) supuestos.push("no dice el modelo (se supone " + objetivo.modelo + ")");
   if (objetivo.edicion && otra.edicion && objetivo.edicion !== otra.edicion) return { igual: false, motivo: "otra edición (digital / disco)" };
   if (objetivo.edicion && !otra.edicion) return { igual: false, motivo: "no dice si es digital o con disco" };
   if (objetivo.capacidad && otra.capacidad && objetivo.capacidad !== otra.capacidad) return { igual: false, motivo: "otra capacidad" };
+  if (objetivo.joysticks !== otra.joysticks) return { igual: false, motivo: "otra cantidad de joysticks" };
   if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido" };
   const a = objetivo.paquete.join("|");
   const b = otra.paquete.join("|");
   if (a !== b) return { igual: false, motivo: "otro paquete de juegos" };
-  return { igual: true };
+  return supuestos.length ? { igual: true, supuestos } : { igual: true };
 }

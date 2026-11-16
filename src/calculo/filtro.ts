@@ -47,6 +47,8 @@ export interface Resultado {
   estadoBuscado: "nuevo" | "usado";
   /** Solo usados: más de la mitad de los precios usados no dice en qué estado está (bajó la confianza un nivel). */
   bajoPorFaltaDeGrado: boolean;
+  /** Más de la mitad de los precios usados tiene un supuesto (ej. "no dice el modelo"): la confianza bajó un nivel. */
+  bajoPorSupuestos: boolean;
   /** Semáforo del precio visto contra la mediana; null si no hay suficientes datos. */
   semaforo: Semaforo | null;
   precioVisto: number | null;
@@ -94,6 +96,7 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
     if (!p.esLaVista) {
       const mismo = mismoProducto(op.objetivo, identificar(p.titulo));
       if (!mismo.igual) { descartar(mismo.motivo ?? "otro producto"); continue; }
+      avisos.push(...(mismo.supuestos ?? []));
       const estado = p.estado ?? identificar(p.titulo).estado;
       if (!estado) { descartar("no dice si es nuevo o usado"); continue; }
       if (estado === "reacondicionado") { descartar("reacondicionado (se compara por separado)"); continue; }
@@ -145,6 +148,12 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
     }
   }
   const med = mediana(todos);
+  // Si más de la mitad de los precios usados descansa en un supuesto ("no dice el modelo"), la confianza baja un nivel.
+  let bajoPorSupuestos = false;
+  if (usadas.length > 0 && usadas.filter((u) => u.avisos.some((a) => a.startsWith("no dice el modelo"))).length > usadas.length / 2) {
+    bajoPorSupuestos = true;
+    nivel = nivel === "muy-confiable" ? "orientativo" : "pocos-datos";
+  }
   const hayNumero = nivel !== "pocos-datos" && med !== null;
   return {
     usadas,
@@ -155,6 +164,7 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
     confianza: nivel,
     estadoBuscado,
     bajoPorFaltaDeGrado,
+    bajoPorSupuestos,
     semaforo: hayNumero && precioVisto !== null ? semaforo(precioVisto, med!) : null,
     precioVisto,
   };

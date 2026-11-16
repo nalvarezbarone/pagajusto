@@ -106,3 +106,21 @@ describe("nuevo / usado (Hito 10)", () => {
     expect(calcular([base({ esLaVista: true })], opU).cantidad).toBe(1);
   });
 });
+
+describe("supuesto 'no dice el modelo' baja la confianza", () => {
+  const objetivo2 = identificar("PS5 Slim Digital + Astro Bot + Gran Turismo 7");
+  const t = (titulo: string, precio: number): Publicacion => ({ titulo, precio, moneda: "ARS", tipoPrecio: "contado", fuente: "tienda", vendedor: "tienda-grande", hayStock: true, fecha: null, estado: "nuevo" });
+  const opc = { objetivo: objetivo2, hoy: "2026-11-16", cotizacionDolar: null };
+  it("8 precios con modelo → muy confiable", () => {
+    const r = calcular(Array.from({ length: 8 }, (_, i) => t("Consola PS5 Slim Digital + Astro Bot + Gran Turismo 7", 1800000 + i)), opc);
+    expect(r.confianza).toBe("muy-confiable");
+    expect(r.bajoPorSupuestos).toBe(false);
+  });
+  it("8 precios SIN modelo (más de la mitad con supuesto) → baja a orientativo y lo dice", () => {
+    const r = calcular(Array.from({ length: 8 }, (_, i) => t("Consola Ps5 Digital + Juegos Astro Bot + Gran Turismo 7", 1800000 + i)), opc);
+    expect(r.cantidad).toBe(8);
+    expect(r.bajoPorSupuestos).toBe(true);
+    expect(r.confianza).toBe("orientativo");
+    expect(r.usadas[0].avisos.join()).toContain("no dice el modelo");
+  });
+});

@@ -97,6 +97,7 @@ function dibujar(): void {
       <p class="producto">${esc(TITULO_EJEMPLO)} · ${estadoBuscado === "usado" ? "Usado" : "Nuevo"} · precio visto: ${textoVisto}</p>
       ${cuerpo}
       <div class="confianza"><span class="puntos">${[1, 2, 3].map((i) => `<span class="punto ${i <= puntos ? "on" : ""}"></span>`).join("")}</span>${etiqueta} · basado en ${n} ${n === 1 ? "precio" : "precios"}</div>
+      ${r.bajoPorSupuestos ? `<p class="aviso-chico">Bajó la confianza: más de la mitad de los precios no indica el modelo y se supuso igual.</p>` : ""}
       ${r.bajoPorFaltaDeGrado ? `<p class="aviso-chico">Bajó la confianza: más de la mitad de los usados no dice en qué estado está.</p>` : ""}
       ${manual?.moneda === "USD" ? (dolar ? `<p class="aviso-chico">Convertido con el dólar oficial (venta) de $ ${dolar.venta.toLocaleString("es-AR")}.</p>` : `<p class="aviso-chico">No pude obtener el dólar oficial. Convertido con un dólar de EJEMPLO ($ ${DOLAR_EJEMPLO.toLocaleString("es-AR")}).</p>`) : ""}
     </div>
