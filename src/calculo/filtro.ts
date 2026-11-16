@@ -27,6 +27,8 @@ export interface Publicacion {
   estado?: EstadoTitulo | null;
   /** Grado del usado, si se conoce. Si no viene, se intenta sacar del título. */
   gradoUsado?: GradoUsado | null;
+  /** Mercado Libre: es la "otra opción de compra" de una tarjeta (otro vendedor del mismo producto). Solo para mostrarlo en las pruebas. */
+  otraOpcion?: boolean;
   /** Es la publicación que la persona está mirando: siempre cuenta como válida. */
   esLaVista?: boolean;
 }

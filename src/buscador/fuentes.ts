@@ -96,7 +96,7 @@ function armarResumen(titulo: string, estado: string, total: number, desdeCache:
   const L: string[] = [];
   L.push(`# RESUMEN DE LA PRUEBA (versión ${__VERSION__})`);
   L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde caché)" : ""} (criterio 10 s)`);
-  mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALLÓ (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1000).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
+  mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" + (m.fuente.id === "ml" ? ` (${m.items.filter((i) => /\botra-opcion\b/.test(i.texto)).length} son "otra opción de compra")` : "") : "FALLÓ (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1000).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
   L.push(`COMPARACIÓN: nivel ${r.nivel.id} (${r.nivel.nombre}): ${r.nivel.descripcion}. Intentos: ${r.intentos.map((i) => `nivel ${i.nivel.id}=${i.cantidad} precios`).join(", ")}`);
   L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN NÚMERO: ${r.cantidad} precios comparables (hacen falta 3)`);
   if (r.desacuerdoCanales) L.push(`CANALES NO COINCIDEN (${Math.round(r.desacuerdoCanales.diferencia * 100)}%): Mercado Libre ${formatoPesos(r.desacuerdoCanales.mercadoLibre.mediana)} (${r.desacuerdoCanales.mercadoLibre.cantidad}) vs. tiendas ${formatoPesos(r.desacuerdoCanales.tiendas.mediana)} (${r.desacuerdoCanales.tiendas.cantidad}) → no hay un único número; confianza máxima: orientativo`);
@@ -104,7 +104,7 @@ function armarResumen(titulo: string, estado: string, total: number, desdeCache:
   if (prec.length) L.push(`rango usado: ${formatoPesos(Math.min(...prec))} a ${formatoPesos(Math.max(...prec))}`);
   (Object.entries(r.medianaPorVendedor) as Array<[string, { mediana: number; cantidad: number }]>).forEach(([v, d]) => L.push(`mediana ${v}: ${formatoPesos(d.mediana)} (${d.cantidad})`));
   L.push(`## PRECIOS USADOS (${r.usadas.length})`);
-  r.usadas.forEach((u) => L.push(`- ${formatoPesos(u.precioPesos)} | ${u.publicacion.fuente} | ${u.publicacion.titulo.slice(0, 80)}`));
+  r.usadas.forEach((u) => L.push(`- ${formatoPesos(u.precioPesos)} | ${u.publicacion.fuente}${u.publicacion.otraOpcion ? " (otra opción de compra)" : ""} | ${u.publicacion.titulo.slice(0, 80)}`));
   const porMotivo = new Map<string, string[]>();
   r.descartadas.forEach((d) => porMotivo.set(d.motivo, [...(porMotivo.get(d.motivo) ?? []), `${formatoPesos(d.publicacion.precio)} ${d.publicacion.titulo.slice(0, 110)}${d.detalle ? " [" + d.detalle + "]" : ""}`]));
   L.push(`## DESCARTADOS (${r.descartadas.length})`);

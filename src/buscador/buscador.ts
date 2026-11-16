@@ -166,6 +166,7 @@ export function aPublicaciones(m: Medicion): Publicacion[] {
     return {
       titulo: i.titulo, precio: i.precio, moneda: i.moneda, tipoPrecio: "contado",
       fuente: m.fuente.fuente, vendedor: m.fuente.vendedor, hayStock: !i.agotado && !/agotado|sin stock/.test(texto), fecha: null, estado,
+      ...(/\botra-opcion\b/.test(texto) ? { otraOpcion: true } : {}),
     };
   });
 }

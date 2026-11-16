@@ -109,3 +109,11 @@ El dueño observó que el filtro estaba "muy condicionado": ocultaba las publica
 - Motivo: en la prueba de la Switch 2 (ML $1.289.495 vs. tiendas $1.749.999) y en la PS5, el número del medio no representaba a ningún comprador.
 - Corrección: los títulos que empiezan con "Paquete" ya no se descartan como "videojuego o accesorio".
 - Falta: mostrar esto en el panel principal (cuando se una todo, pendiente 3).
+
+### Cómo mostrar los dos números (16/11/2026, el dueño eligió)
+- **Se destaca el canal de la publicación que la persona está mirando** (si está en ML, se resalta el número de ML; si está en una tienda, el de tiendas). El otro número se muestra al lado, más chico.
+
+### Cuotas y precio de contado (16/11/2026, preocupación del dueño; propuesta de Claude, pendiente de OK)
+- Preocupación: quien mira una publicación puede estar viendo un precio **en cuotas** (más alto que el de contado). Si se compara ese contra el contado, el semáforo marcaría "caro" de forma injusta.
+- Lo que ya hace el código: los precios de **cuotas** ("12 cuotas de…") no se usan como precio base; en Mercado Libre se lee `current_price` (precio de contado).
+- Propuesta: la comparación es **siempre contra contado/transferencia**; si la publicación vista solo muestra un precio financiado o atado a una tarjeta o banco específico, el panel lo avisa en vez de pintar el semáforo. Falta verificarlo con páginas reales.
