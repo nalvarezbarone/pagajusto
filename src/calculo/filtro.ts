@@ -54,7 +54,24 @@ export interface Resultado {
   /** Semáforo del precio visto contra la mediana; null si no hay suficientes datos. */
   semaforo: Semaforo | null;
   precioVisto: number | null;
+  /**
+   * Si Mercado Libre y las tiendas grandes difieren más de UMBRAL_DESACUERDO_CANALES, no hay UN número justo:
+   * se muestran los dos. En ese caso la confianza baja a "orientativo" y no hay semáforo.
+   */
+  desacuerdoCanales: DesacuerdoCanales | null;
 }
+
+export interface DesacuerdoCanales {
+  mercadoLibre: { mediana: number; cantidad: number };
+  tiendas: { mediana: number; cantidad: number };
+  /** Cuánto más caro es el canal caro respecto del barato (0,36 = 36% más). */
+  diferencia: number;
+}
+
+/** Diferencia entre canales a partir de la cual no se da un único número (supuesto, a calibrar). */
+export const UMBRAL_DESACUERDO_CANALES = 0.2;
+/** Mínimo de precios en CADA canal para poder comparar (con uno solo sería ruido). */
+export const MINIMO_POR_CANAL = 2;
 
 export interface Opciones {
   /** Producto buscado (ficha). */
@@ -158,6 +175,16 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
     bajoPorSupuestos = true;
     nivel = nivel === "muy-confiable" ? "orientativo" : "pocos-datos";
   }
+  // Canales que no coinciden (ML vs. tiendas grandes): no hay un único número justo.
+  let desacuerdoCanales: DesacuerdoCanales | null = null;
+  const ml = porVendedor["mercado-libre"], tg = porVendedor["tienda-grande"];
+  if (ml && tg && ml.cantidad >= MINIMO_POR_CANAL && tg.cantidad >= MINIMO_POR_CANAL) {
+    const dif = Math.max(ml.mediana, tg.mediana) / Math.min(ml.mediana, tg.mediana) - 1;
+    if (dif > UMBRAL_DESACUERDO_CANALES) {
+      desacuerdoCanales = { mercadoLibre: ml, tiendas: tg, diferencia: dif };
+      if (nivel === "muy-confiable") nivel = "orientativo";
+    }
+  }
   const hayNumero = nivel !== "pocos-datos" && med !== null;
   return {
     usadas,
@@ -169,8 +196,9 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
     estadoBuscado,
     bajoPorFaltaDeGrado,
     bajoPorSupuestos,
-    semaforo: hayNumero && precioVisto !== null ? semaforo(precioVisto, med!) : null,
+    semaforo: hayNumero && !desacuerdoCanales && precioVisto !== null ? semaforo(precioVisto, med!) : null,
     precioVisto,
+    desacuerdoCanales,
   };
 }
 

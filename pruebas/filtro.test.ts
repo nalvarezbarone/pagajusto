@@ -189,3 +189,38 @@ describe("comparación por escalones: 'englobar las consolas' (pedido del dueño
     expect(r.usadas[0].avisos.join()).toContain("no dice la edición");
   });
 });
+
+describe("canales que no coinciden (ML vs. tiendas)", () => {
+  const sw = identificar("Consola Nintendo Switch 2");
+  const opSw = { objetivo: sw, hoy: "2026-11-16", cotizacionDolar: null };
+  const pub = (precio: number, vendedor: Publicacion["vendedor"]): Publicacion => ({
+    titulo: "Consola Nintendo Switch 2", precio, moneda: "ARS", tipoPrecio: "contado",
+    fuente: vendedor === "mercado-libre" ? "mercado-libre" : "tienda", vendedor, hayStock: true, fecha: null, estado: "nuevo",
+  });
+  // Precios reales de la prueba del 16/11/2026
+  const ml = [1247000, 1230000, 1535000, 1289000, 1289990, 1640000].map((p) => pub(p, "mercado-libre"));
+  const tiendas = [1739099, 1749999, 1772999].map((p) => pub(p, "tienda-grande"));
+
+  it("con más de 20% de diferencia no hay semáforo, la confianza baja y se informan los dos números", () => {
+    const r = calcular([...ml, ...tiendas, { ...pub(1500000, "mercado-libre"), esLaVista: true }], opSw);
+    expect(r.desacuerdoCanales).not.toBeNull();
+    expect(r.desacuerdoCanales!.diferencia).toBeGreaterThan(0.2);
+    expect(r.confianza).toBe("orientativo");
+    expect(r.semaforo).toBeNull();
+  });
+  it("si coinciden, todo sigue igual", () => {
+    const r = calcular([...[1000, 1010, 1020, 1030].map((p) => pub(p, "mercado-libre")), ...[1050, 1060, 1070, 1080].map((p) => pub(p, "tienda-grande"))], opSw);
+    expect(r.desacuerdoCanales).toBeNull();
+    expect(r.confianza).toBe("muy-confiable");
+  });
+  it("con un solo precio en un canal no se compara (sería ruido)", () => {
+    const r = calcular([...ml, pub(1749999, "tienda-grande")], opSw);
+    expect(r.desacuerdoCanales).toBeNull();
+  });
+});
+
+describe("títulos que empiezan con 'Paquete'", () => {
+  it("'Paquete Nintendo Switch 2 + Mario Kart World' ya no se descarta como videojuego", () => {
+    expect(identificar("Paquete Nintendo Switch 2 + Mario Kart World").excluidoPor).toBeNull();
+  });
+});

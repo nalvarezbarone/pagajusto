@@ -82,7 +82,8 @@ $("buscar").addEventListener("click", async () => {
   r.descartadas.forEach((d) => motivos.set(d.motivo, (motivos.get(d.motivo) ?? 0) + 1));
   caja.innerHTML = `<b>Resultado del cálculo (${estado})</b><br>
     <p class="chico">Comparación: <b>${esc(r.nivel.nombre)}</b> (${esc(r.nivel.descripcion)}). Intentos: ${r.intentos.map((i) => `${esc(i.nivel.nombre)}: ${i.cantidad}`).join(" · ")}</p>
-    ${r.medianaGeneral ? `Precio justo: <b>${formatoPesos(r.medianaGeneral)}</b>` : `<span class="amarillo">Sin número: hay ${r.cantidad} precios comparables (hacen falta 3 o más)</span>`}
+    ${r.desacuerdoCanales ? `<p class="amarillo"><b>Los canales no coinciden (${Math.round(r.desacuerdoCanales.diferencia * 100)}% de diferencia): no hay un único número.</b><br>Mercado Libre: <b>${formatoPesos(r.desacuerdoCanales.mercadoLibre.mediana)}</b> (${r.desacuerdoCanales.mercadoLibre.cantidad} precios) · Tiendas: <b>${formatoPesos(r.desacuerdoCanales.tiendas.mediana)}</b> (${r.desacuerdoCanales.tiendas.cantidad} precios)</p>` : ""}
+    ${r.medianaGeneral ? `Precio justo${r.desacuerdoCanales ? " (mezcla, solo de referencia)" : ""}: <b>${formatoPesos(r.medianaGeneral)}</b>` : `<span class="amarillo">Sin número: hay ${r.cantidad} precios comparables (hacen falta 3 o más)</span>`}
     · basado en ${r.cantidad} precios · confianza: ${r.confianza}
     <details open><summary>Precios usados (${r.usadas.length})</summary><table>${r.usadas.map((u) => `<tr><td>${esc(u.publicacion.titulo.slice(0, 70))}</td><td>${esc(u.publicacion.fuente)}</td><td>${formatoPesos(u.precioPesos)}</td></tr>`).join("")}</table></details>
     <details><summary>Descartados por motivo</summary><table>${[...motivos].sort((a, b) => b[1] - a[1]).map(([mo, n]) => `<tr><td>${n}</td><td>${esc(mo)}</td></tr>`).join("")}</table></details>
@@ -98,6 +99,7 @@ function armarResumen(titulo: string, estado: string, total: number, desdeCache:
   mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALLÓ (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1000).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
   L.push(`COMPARACIÓN: nivel ${r.nivel.id} (${r.nivel.nombre}): ${r.nivel.descripcion}. Intentos: ${r.intentos.map((i) => `nivel ${i.nivel.id}=${i.cantidad} precios`).join(", ")}`);
   L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN NÚMERO: ${r.cantidad} precios comparables (hacen falta 3)`);
+  if (r.desacuerdoCanales) L.push(`CANALES NO COINCIDEN (${Math.round(r.desacuerdoCanales.diferencia * 100)}%): Mercado Libre ${formatoPesos(r.desacuerdoCanales.mercadoLibre.mediana)} (${r.desacuerdoCanales.mercadoLibre.cantidad}) vs. tiendas ${formatoPesos(r.desacuerdoCanales.tiendas.mediana)} (${r.desacuerdoCanales.tiendas.cantidad}) → no hay un único número; confianza máxima: orientativo`);
   const prec = r.usadas.map((u) => u.precioPesos);
   if (prec.length) L.push(`rango usado: ${formatoPesos(Math.min(...prec))} a ${formatoPesos(Math.max(...prec))}`);
   (Object.entries(r.medianaPorVendedor) as Array<[string, { mediana: number; cantidad: number }]>).forEach(([v, d]) => L.push(`mediana ${v}: ${formatoPesos(d.mediana)} (${d.cantidad})`));
