@@ -278,6 +278,22 @@ export function literalesGrandes(texto: string, minimo = 3000): string[] {
  * Mercado Libre (forma real vista el 16/11/2026): …"metadata":{…,"url":"www.mercadolibre.com.ar/…"} … "components":[{"type":"title","id":"title","title":{"text":"…"}} … {"type":"price","price":{"current_price":{"value":2099999,"currency":"ARS"}}} …
  * Se lee con expresiones sobre el TEXTO: no depende de que el JSON se pueda recorrer entero ni de su profundidad.
  */
+/**
+ * Cada tarjeta de Mercado Libre puede traer "Otra opción de compra": otro vendedor del mismo producto, casi siempre más barato.
+ * Esos precios también son ofertas reales. Se buscan TODOS los "current_price" de la tarjeta (los de cuotas usan otra clave).
+ */
+export function preciosDeLaTarjeta(ventana: string): Array<{ valor: number; moneda: "ARS" | "USD" }> {
+  const vistos = new Set<number>();
+  const salida: Array<{ valor: number; moneda: "ARS" | "USD" }> = [];
+  for (const m of ventana.matchAll(/"current_price":\{"value":(\d+(?:\.\d+)?),"currency":"([A-Za-z]+)"/g)) {
+    const valor = Number(m[1]);
+    if (!valor || vistos.has(valor)) continue;
+    vistos.add(valor);
+    salida.push({ valor, moneda: /^u/i.test(m[2]) ? "USD" : "ARS" });
+  }
+  return salida;
+}
+
 export function extraerPolycardsPorTexto(texto: string, base: string): ItemCrudo[] {
   const salida: ItemCrudo[] = [];
   const vistos = new Set<string>();
@@ -296,14 +312,17 @@ export function extraerPolycardsPorTexto(texto: string, base: string): ItemCrudo
     const mu = posMeta >= 0 ? antes.slice(posMeta, posMeta + 2500).match(/"url":"((?:[^"\\]|\\.)*)"/) : null;
     let url: string | null = null;
     if (mu) { try { url = JSON.parse(`"${mu[1]}"`); } catch { url = mu[1]; } }
-    const precio = Number(mp[1]);
+    const todos = preciosDeLaTarjeta(ventana);
     // Estado: Mercado Libre lo marca con un componente propio al final de cada tarjeta: {"type":"item_condition","item_condition":{"text":"Usado"}}. Sin ese componente, es nuevo.
     const mc = ventana.match(/"item_condition":\{"text":"((?:[^"\\]|\\.)*)"/);
     const condicion = (mc?.[1] ?? "").toLowerCase();
-    const clave = `${titulo}|${precio}`;
-    if (!precio || titulo.length < 8 || vistos.has(clave)) return;
-    vistos.add(clave);
-    salida.push({ titulo: String(titulo).slice(0, 200), precio, moneda: /^u/i.test(mp[2]) ? "USD" : "ARS", url: abs(url, base), texto: `${ventana.slice(0, 1500).toLowerCase()} condicion:${condicion || "nuevo"} ${String(url ?? "").toLowerCase()}`, origen: "json-embebido" });
+    todos.forEach((pr, idx) => {
+      const clave = `${titulo}|${pr.valor}`;
+      if (titulo.length < 8 || vistos.has(clave)) return;
+      vistos.add(clave);
+      salida.push({ titulo: String(titulo).slice(0, 200), precio: pr.valor, moneda: pr.moneda, url: abs(url, base),
+        texto: `${ventana.slice(0, 1500).toLowerCase()} condicion:${condicion || "nuevo"} ${idx > 0 ? "otra-opcion " : ""}${String(url ?? "").toLowerCase()}`, origen: "json-embebido" });
+    });
   });
   return salida;
 }
@@ -332,7 +351,14 @@ export function extraerJsonEmbebido(doc: Document, base: string): ItemCrudo[] {
       const titulo = tit?.title?.text ?? tit?.text ?? "";
       const cur = pre?.price?.current_price ?? pre?.current_price ?? pre?.price;
       const { v, m } = monto(cur);
-      if (titulo && v) agregar(String(titulo), v, m, n.metadata?.url ?? n.url ?? null, JSON.stringify(n.components).toLowerCase());
+      if (titulo && v) {
+        const crudo = JSON.stringify(n.components);
+        const cond = crudo.match(/"item_condition":\{"text":"([^"]*)"/)?.[1]?.toLowerCase() ?? "nuevo";
+        const url = n.metadata?.url ?? n.url ?? null;
+        agregar(String(titulo), v, m, url, `${crudo.toLowerCase().slice(0, 1500)} condicion:${cond}`);
+        // "Otra opción de compra": otros vendedores del mismo producto
+        for (const pr of preciosDeLaTarjeta(crudo)) agregar(String(titulo), pr.valor, pr.moneda, url, `${crudo.toLowerCase().slice(0, 1500)} condicion:${cond} otra-opcion`);
+      }
     } else {
       // Forma 2 (genérica): { title|name: "...", price|current_price|sale_price: número o {value} }
       const titulo = [n.title, n.name].find((x) => typeof x === "string" && x.length >= 8) ?? (typeof n.title?.text === "string" ? n.title.text : "");

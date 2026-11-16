@@ -202,3 +202,24 @@ describe("Mercado Libre: estado desde item_condition (fragmento real del diagnó
     expect(r.map((x) => /condicion:(\S+)/.exec(x.texto)?.[1])).toEqual(["nuevo", "usado", "reacondicionado"]);
   });
 });
+
+describe("Mercado Libre: 'Otra opción de compra' (caso de la captura del dueño, 16/11/2026)", () => {
+  // Tarjeta con DOS ofertas: la principal ($2.099.999, tienda oficial) y otra opción más barata ($1.797.999).
+  const tarjeta = (titulo: string, p1: number, p2?: number) => `{"id":"POLYCARD","polycard":{"metadata":{"url":"www.mercadolibre.com.ar/x/p/MLA1"},"components":[{"type":"title","id":"title","title":{"text":"${titulo}"}},{"type":"price","id":"price_v2","price":{"current_price":{"value":${p1},"currency":"ARS","weight":"regular"},"installments":{"text":"Mismo precio 18 cuotas","values":[{"key":"price","type":"price","price":{"value":116666,"currency":"ARS"}}]}}}${p2 ? `,{"type":"multi_offer","multi_offer":{"text":"Otra opción de compra","current_price":{"value":${p2},"currency":"ARS"}}}` : ""}]}}`;
+  const texto = `0:{"results":[${tarjeta("Sony Playstation 5 consola Slim Standard + Juego Astro Bot Y Gt7", 2099999, 1797999)},${tarjeta("Sony PlayStation 5 Slim 1TB Standard color blanco", 1733000, 2078000)},${tarjeta("Consola Playstation 5 Edición Digital Juegos Astro Bot & Gt7", 1699999)}]}`;
+
+  it("lee el precio principal Y la otra opción (antes ignoraba las otras opciones, que son las más baratas)", () => {
+    const r = extraerPolycardsPorTexto(texto, "https://listado.mercadolibre.com.ar/x");
+    expect(r.map((x) => x.precio)).toEqual([2099999, 1797999, 1733000, 2078000, 1699999]);
+    expect(r[1].texto).toContain("otra-opcion");
+    expect(r[0].texto).not.toContain("otra-opcion");
+  });
+  it("las cuotas ($116.666) NO se toman por otra oferta", () => {
+    expect(extraerPolycardsPorTexto(texto, "https://x.com/").map((x) => x.precio)).not.toContain(116666);
+  });
+  it("por el camino de recorrer el JSON también", () => {
+    const js = `_n.ctx.s["nr"].q(${JSON.stringify("0:" + JSON.stringify({ relleno: "x".repeat(6000), results: JSON.parse(`[${texto.slice(texto.indexOf("[") + 1, texto.lastIndexOf("]"))}]`) }))});`;
+    document.documentElement.innerHTML = `<body><script>${js}</script></body>`;
+    expect(extraerJsonEmbebido(document, "https://listado.mercadolibre.com.ar/x").map((x) => x.precio).sort((a, b) => a - b)).toEqual([1699999, 1733000, 1797999, 2078000, 2099999]);
+  });
+});
