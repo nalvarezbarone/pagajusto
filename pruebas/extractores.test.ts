@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { detectarBloqueo, extraerGenerico, extraerJsonLd, extraerNextData, extraerTarjetasML, extraerTarjetasMegatone, extraerTodo } from "../src/buscador/extractores";
+import { detectarBloqueo, extraerGenerico, extraerJsonEmbebido, objetosJson, extraerJsonLd, extraerNextData, extraerTarjetasML, extraerTarjetasMegatone, extraerTodo } from "../src/buscador/extractores";
 
 const doc = (html: string) => { document.documentElement.innerHTML = html; return document; };
 const BASE = "https://ejemplo.com.ar/lista";
@@ -89,5 +89,30 @@ describe("lector genérico (sin depender de nombres de clases)", () => {
     const r = extraerTodo(d, "https://x.com/");
     expect(r.capa).toBe("tarjetas-genericas");
     expect(r.items).toHaveLength(3);
+  });
+});
+
+describe("JSON embebido en <script> (Mercado Libre dibuja la lista desde datos)", () => {
+  const tarjeta = (t: string, valor: number, url: string, extra = "") => ({ metadata: { id: "MLA1", url },
+    components: [{ type: "title", title: { text: t } }, { type: "price", price: { current_price: { value: valor, currency: "ARS" }, previous_price: { value: valor + 300000 } } }, { type: "text", text: extra }] });
+  const estado = { search: { results: [tarjeta("Sony Playstation 5 Slim Digital 1tb", 1899999, "https://articulo.mercadolibre.com.ar/MLA-1"), tarjeta("PS5 Slim Standard Astro Bot Gt7", 1999999, "https://articulo.mercadolibre.com.ar/MLA-2", "Usado"), tarjeta("Playstation 5 Slim Digital Astro Bot", 1869999, "https://articulo.mercadolibre.com.ar/MLA-3")] }, relleno: "x".repeat(6000) };
+  const pagina = (js: string) => { document.documentElement.innerHTML = `<body><script>${js}</script></body>`; return document; };
+
+  it("polycards: título, precio actual (no el anterior) y url", () => {
+    const r = extraerJsonEmbebido(pagina(`window.__PRELOADED_STATE__ = ${JSON.stringify(estado)};`), "https://listado.mercadolibre.com.ar/x");
+    expect(r.map((x) => x.precio)).toEqual([1899999, 1999999, 1869999]);
+    expect(r[0]).toMatchObject({ titulo: "Sony Playstation 5 Slim Digital 1tb", url: "https://articulo.mercadolibre.com.ar/MLA-1" });
+    expect(r[1].texto).toContain("usado");
+  });
+  it("sirve aunque haya otras asignaciones y llaves dentro de textos", () => {
+    const js = `var a = {"nota":"texto con } llave y \\" comillas"}; _n.ctx.r=${JSON.stringify(estado)}; var z = 1;`;
+    expect(extraerJsonEmbebido(pagina(js), "https://x.com/")).toHaveLength(3);
+  });
+  it("forma genérica: {title, price:{value}}", () => {
+    const e = { items: [1, 2, 3].map((i) => ({ title: "Consola de juegos número " + i, price: { value: 1000000 + i, currency: "ARS" }, permalink: "/p/" + i })), relleno: "y".repeat(6000) };
+    expect(extraerJsonEmbebido(pagina(`x=${JSON.stringify(e)};`), "https://x.com/").map((x) => x.precio)).toEqual([1000001, 1000002, 1000003]);
+  });
+  it("objetosJson ignora lo que no es JSON", () => {
+    expect(objetosJson("if(a){b()} " + JSON.stringify({ k: "z".repeat(2500) }))).toHaveLength(1);
   });
 });

@@ -67,3 +67,20 @@ describe("de la búsqueda al cálculo", () => {
     expect(r.descartadas.map((d) => d.motivo)).toEqual(expect.arrayContaining(["otro paquete de juegos", "otra edición (digital / disco)"]));
   });
 });
+
+import { diagnosticarResultados, limpiar } from "../src/buscador/diagnostico";
+describe("diagnóstico: no copia datos de sesión", () => {
+  const sucio = `melidata("add","platform",{"http":{"cookies":{"LAST_SEARCH":"ps5","_d2id":"4ea7a928","orguseridp":"269396064"},"headers":{"host":"x","x-request-id":"abc"}}}); {"orguseridp":"269396064","_fbp":"fb.2.1"}`;
+  it("limpiar borra cookies, ids de usuario y cabeceras", () => {
+    const l = limpiar(sucio);
+    expect(l).not.toContain("269396064");
+    expect(l).not.toContain("4ea7a928");
+    expect(l).not.toContain("fb.2.1");
+  });
+  it("el diagnóstico completo no los incluye aunque estén en un script grande", () => {
+    const grande = "a".repeat(60000) + `"cookies":{"_d2id":"SECRETO1","orguseridp":"SECRETO2"}` + ` "components":[{"type":"title"}] ` + `"orguseridp":"SECRETO3"`;
+    const html = `<html><head><title>t</title><script>${grande}</script></head><body><p>nada</p></body></html>`;
+    const d = diagnosticarResultados(html, "ps5 slim", "https://x.com/", "https://x.com/");
+    expect(d).not.toContain("SECRETO");
+  });
+});

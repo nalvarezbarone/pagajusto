@@ -8,7 +8,7 @@ export interface ItemCrudo {
   url: string | null;
   /** Texto suelto de la tarjeta (sirve para detectar "Usado", "Agotado", etc.). */
   texto: string;
-  origen: "json-ld" | "next-data" | "tarjetas-ml" | "tarjetas-megatone" | "tarjetas-genericas";
+  origen: "json-ld" | "next-data" | "json-embebido" | "tarjetas-ml" | "tarjetas-megatone" | "tarjetas-genericas";
   agotado?: boolean;
 }
 
@@ -164,6 +164,74 @@ function elementosDePrecioEn(raiz: Element): Element[] {
 /** ¿Este precio es el de una cuota? (mira el texto del contenedor inmediato: "12 cuotas de", "por mes") */
 const esCuotaTexto = (el: Element) => /cuotas?\b|por mes/i.test((el.parentElement?.parentElement?.textContent ?? el.parentElement?.textContent ?? "").slice(0, 120));
 
+// ---- 6) JSON embebido en <script> (Mercado Libre y otros dibujan la lista desde datos incluidos en la página)
+/** Saca los objetos JSON de primer nivel que hay dentro de un script JS ("x = {…};"), respetando comillas. */
+export function objetosJson(texto: string, maxObjetos = 12): unknown[] {
+  const salida: unknown[] = [];
+  let i = 0;
+  const tope = Math.min(texto.length, 4_000_000);
+  while (i < tope && salida.length < maxObjetos) {
+    const ini = texto.indexOf("{", i);
+    if (ini === -1) break;
+    let prof = 0, enCad = false, esc = false, fin = -1;
+    for (let j = ini; j < tope; j++) {
+      const c = texto[j];
+      if (enCad) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') enCad = false; continue; }
+      if (c === '"') enCad = true;
+      else if (c === "{") prof++;
+      else if (c === "}" && --prof === 0) { fin = j; break; }
+    }
+    if (fin === -1) break;
+    if (fin - ini > 2000) { try { salida.push(JSON.parse(texto.slice(ini, fin + 1))); } catch { /* no era JSON puro */ } }
+    i = fin + 1;
+  }
+  return salida;
+}
+
+export function extraerJsonEmbebido(doc: Document, base: string): ItemCrudo[] {
+  const salida: ItemCrudo[] = [];
+  const vistos = new Set<string>();
+  const agregar = (titulo: string, precio: number | null, moneda: "ARS" | "USD", url: string | null, texto: string) => {
+    if (!precio || titulo.length < 8) return;
+    const clave = `${titulo}|${precio}`;
+    if (vistos.has(clave)) return;
+    vistos.add(clave);
+    salida.push({ titulo: titulo.slice(0, 200), precio, moneda, url: abs(url, base), texto: texto.slice(0, 300), origen: "json-embebido" });
+  };
+  const monto = (o: any): { v: number | null; m: "ARS" | "USD" } => {
+    const v = numero(o?.value ?? o?.amount ?? o);
+    return { v, m: String(o?.currency ?? o?.currency_id ?? "ARS").toUpperCase().startsWith("U") ? "USD" : "ARS" };
+  };
+  const caminar = (n: any, prof: number): void => {
+    if (!n || typeof n !== "object" || prof > 18) return;
+    if (Array.isArray(n)) { n.forEach((x) => caminar(x, prof + 1)); return; }
+    // Forma 1 (estilo "polycard"): { metadata:{url}, components:[ {type:"title", title:{text}}, {type:"price", price:{current_price:{value}}} ] }
+    if (Array.isArray(n.components)) {
+      const tit = n.components.find((c: any) => c?.type === "title");
+      const pre = n.components.find((c: any) => c?.type === "price");
+      const titulo = tit?.title?.text ?? tit?.text ?? "";
+      const cur = pre?.price?.current_price ?? pre?.current_price ?? pre?.price;
+      const { v, m } = monto(cur);
+      if (titulo && v) agregar(String(titulo), v, m, n.metadata?.url ?? n.url ?? null, JSON.stringify(n.components).toLowerCase());
+    } else {
+      // Forma 2 (genérica): { title|name: "...", price|current_price|sale_price: número o {value} }
+      const titulo = [n.title, n.name].find((x) => typeof x === "string" && x.length >= 8) ?? (typeof n.title?.text === "string" ? n.title.text : "");
+      const p = n.current_price ?? n.sale_price ?? n.price;
+      if (titulo && p !== undefined && p !== null && typeof p !== "string") {
+        const { v, m } = monto(p);
+        if (v) agregar(String(titulo), v, m, n.permalink ?? n.url ?? n.link ?? null, JSON.stringify(n).slice(0, 300).toLowerCase());
+      }
+    }
+    for (const v of Object.values(n)) caminar(v, prof + 1);
+  };
+  doc.querySelectorAll("script:not([src])").forEach((s) => {
+    const t = s.textContent ?? "";
+    if (t.length < 5000 || /application\/ld\+json/.test(s.getAttribute("type") ?? "")) return;
+    objetosJson(t).forEach((o) => caminar(o, 0));
+  });
+  return salida;
+}
+
 export interface ResultadoExtraccion { items: ItemCrudo[]; capa: string | null; probadas: Record<string, number> }
 
 /** Prueba todas las capas y se queda con la que más productos devuelve (anota cuántos dio cada una, para depurar). */
@@ -174,10 +242,11 @@ export function extraerTodo(doc: Document, base: string): ResultadoExtraccion {
     "tarjetas-ml": extraerTarjetasML(doc, base),
     "tarjetas-megatone": extraerTarjetasMegatone(doc, base),
     "tarjetas-genericas": extraerGenerico(doc, base),
+    "json-embebido": extraerJsonEmbebido(doc, base),
   };
   const probadas = Object.fromEntries(Object.entries(capas).map(([k, v]) => [k, v.length]));
   // Preferimos datos estructurados si hay; si no, la capa con más resultados.
-  const orden = ["json-ld", "tarjetas-ml", "tarjetas-megatone", "tarjetas-genericas", "next-data"];
+  const orden = ["json-ld", "json-embebido", "tarjetas-ml", "tarjetas-megatone", "tarjetas-genericas", "next-data"];
   const elegida = orden.find((k) => capas[k].length >= 3) ?? orden.sort((a, b) => capas[b].length - capas[a].length)[0];
   return { items: capas[elegida] ?? [], capa: capas[elegida]?.length ? elegida : null, probadas };
 }

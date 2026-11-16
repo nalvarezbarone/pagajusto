@@ -17,3 +17,9 @@
 - No se pudo evaluar aún la regla "la dispersión de la PS5 baja al controlar fechas": sin productos leídos no hay datos.
 
 **Cambios posteriores:** lector genérico (precio → tarjeta, sin depender de clases), botón "Copiar diagnóstico de esta fuente", espera de render en modo B, y la caché ya no guarda búsquedas fallidas.
+
+## Ronda 2 — diagnóstico de Mercado Libre (16/11/2026)
+
+- ML (modo A): HTTP 200 · 795 KB. **Los productos no están como HTML visible** (0 elementos de precio): vienen dentro de un `<script>` de ~527.000 caracteres y el navegador los dibuja después. Marcas en el HTML: `polycard`, `ui-search`. Por eso fallaron todas las capas de "tarjetas".
+- Cambio: nuevo lector de **JSON embebido** (busca objetos JSON dentro de los scripts: forma "polycard" `components[title, price.current_price]` y una forma genérica `{title, price}`). **Pendiente de confirmar con la página real.**
+- **Incidente de privacidad (corregido):** el diagnóstico copió un trozo de un script de seguimiento de ML que incluía cookies e identificadores de sesión del dueño (id de usuario, `_d2id`, `_fbp`). No son contraseñas. Ahora el diagnóstico solo mira scripts grandes de datos y **borra cookies, ids y cabeceras** antes de copiar (con pruebas automáticas). Se sugirió al dueño, por precaución, cerrar y reiniciar sesión en ML.

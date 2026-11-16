@@ -277,16 +277,95 @@
     return elementosDePrecio(raiz.ownerDocument).filter((e) => raiz.contains(e));
   }
   var esCuotaTexto = (el) => /cuotas?\b|por mes/i.test((el.parentElement?.parentElement?.textContent ?? el.parentElement?.textContent ?? "").slice(0, 120));
+  function objetosJson(texto, maxObjetos = 12) {
+    const salida = [];
+    let i = 0;
+    const tope = Math.min(texto.length, 4e6);
+    while (i < tope && salida.length < maxObjetos) {
+      const ini = texto.indexOf("{", i);
+      if (ini === -1) break;
+      let prof = 0, enCad = false, esc2 = false, fin = -1;
+      for (let j = ini; j < tope; j++) {
+        const c = texto[j];
+        if (enCad) {
+          if (esc2) esc2 = false;
+          else if (c === "\\") esc2 = true;
+          else if (c === '"') enCad = false;
+          continue;
+        }
+        if (c === '"') enCad = true;
+        else if (c === "{") prof++;
+        else if (c === "}" && --prof === 0) {
+          fin = j;
+          break;
+        }
+      }
+      if (fin === -1) break;
+      if (fin - ini > 2e3) {
+        try {
+          salida.push(JSON.parse(texto.slice(ini, fin + 1)));
+        } catch {
+        }
+      }
+      i = fin + 1;
+    }
+    return salida;
+  }
+  function extraerJsonEmbebido(doc, base) {
+    const salida = [];
+    const vistos = /* @__PURE__ */ new Set();
+    const agregar = (titulo, precio, moneda, url, texto) => {
+      if (!precio || titulo.length < 8) return;
+      const clave = `${titulo}|${precio}`;
+      if (vistos.has(clave)) return;
+      vistos.add(clave);
+      salida.push({ titulo: titulo.slice(0, 200), precio, moneda, url: abs(url, base), texto: texto.slice(0, 300), origen: "json-embebido" });
+    };
+    const monto = (o) => {
+      const v = numero(o?.value ?? o?.amount ?? o);
+      return { v, m: String(o?.currency ?? o?.currency_id ?? "ARS").toUpperCase().startsWith("U") ? "USD" : "ARS" };
+    };
+    const caminar = (n, prof) => {
+      if (!n || typeof n !== "object" || prof > 18) return;
+      if (Array.isArray(n)) {
+        n.forEach((x) => caminar(x, prof + 1));
+        return;
+      }
+      if (Array.isArray(n.components)) {
+        const tit = n.components.find((c) => c?.type === "title");
+        const pre = n.components.find((c) => c?.type === "price");
+        const titulo = tit?.title?.text ?? tit?.text ?? "";
+        const cur = pre?.price?.current_price ?? pre?.current_price ?? pre?.price;
+        const { v, m } = monto(cur);
+        if (titulo && v) agregar(String(titulo), v, m, n.metadata?.url ?? n.url ?? null, JSON.stringify(n.components).toLowerCase());
+      } else {
+        const titulo = [n.title, n.name].find((x) => typeof x === "string" && x.length >= 8) ?? (typeof n.title?.text === "string" ? n.title.text : "");
+        const p = n.current_price ?? n.sale_price ?? n.price;
+        if (titulo && p !== void 0 && p !== null && typeof p !== "string") {
+          const { v, m } = monto(p);
+          if (v) agregar(String(titulo), v, m, n.permalink ?? n.url ?? n.link ?? null, JSON.stringify(n).slice(0, 300).toLowerCase());
+        }
+      }
+      for (const v of Object.values(n)) caminar(v, prof + 1);
+    };
+    doc.querySelectorAll("script:not([src])").forEach((s) => {
+      const t = s.textContent ?? "";
+      if (t.length < 5e3 || /application\/ld\+json/.test(s.getAttribute("type") ?? "")) return;
+      objetosJson(t).forEach((o) => caminar(o, 0));
+    });
+    return salida;
+  }
   function extraerTodo(doc, base) {
     const capas = {
       "json-ld": extraerJsonLd(doc, base),
       "next-data": extraerNextData(doc, base),
       "tarjetas-ml": extraerTarjetasML(doc, base),
       "tarjetas-megatone": extraerTarjetasMegatone(doc, base),
-      "tarjetas-genericas": extraerGenerico(doc, base)
+      "tarjetas-genericas": extraerGenerico(doc, base),
+      "json-embebido": extraerJsonEmbebido(doc, base)
     };
     const probadas = Object.fromEntries(Object.entries(capas).map(([k, v]) => [k, v.length]));
-    const orden = ["json-ld", "tarjetas-ml", "tarjetas-megatone", "tarjetas-genericas", "next-data"];
+    const orden = ["json-ld", "json-embebido", "tarjetas-ml", "tarjetas-megatone", "tarjetas-genericas", "next-data"];
     const elegida = orden.find((k) => capas[k].length >= 3) ?? orden.sort((a, b) => capas[b].length - capas[a].length)[0];
     return { items: capas[elegida] ?? [], capa: capas[elegida]?.length ? elegida : null, probadas };
   }
@@ -564,6 +643,9 @@
   }
 
   // src/buscador/diagnostico.ts
+  function limpiar(t) {
+    return t.replace(/"(?:cookies|headers)"\s*:\s*\{[^}]*\}/gi, '"$1":"[borrado]"').replace(/"(?:orguseridp|user_?id|userid|_d2id|_fbp|_ga[^"]*|cp|x-[a-z0-9-]+|ip|email|nickname|cookie[^"]*)"\s*:\s*"[^"]*"/gi, '"[borrado]":"[borrado]"').replace(/\b(?:orguseridp|_d2id|_fbp)=[^;\s"]+/gi, "[borrado]");
+  }
   var corto = (t, n = 80) => (t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
   var firma = (el) => el ? el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).slice(0, 3).join(".") : "") : "?";
   function cadena(el, n = 7) {
@@ -601,17 +683,19 @@
       L.push(`HTML de la tarjeta (recortado): ${corto(card?.outerHTML.replace(/\s+style="[^"]*"/g, "").replace(/<svg[\s\S]*?<\/svg>/g, "<svg/>").replace(/\s(?:srcset|src|data-[a-z-]+)="[^"]{40,}"/g, ""), 1400)}`);
     }
     if (n === 0) L.push("(ning\xFAn texto visible coincide: los productos pueden venir dentro de un script)");
-    L.push("## Dentro de scripts (primeras 2 coincidencias)");
+    L.push("## Datos de la lista dentro de scripts (sin datos de sesi\xF3n)");
     let k = 0;
-    for (const s of Array.from(doc.querySelectorAll("script"))) {
-      const t = s.textContent ?? "";
-      const m = t.search(/playstation|ps5/i);
-      if (m >= 0 && k < 2) {
-        k++;
-        L.push(`- script de ${t.length} caracteres, id=${s.id || "-"}: \u2026${corto(t.slice(Math.max(0, m - 120), m + 260), 380)}\u2026`);
-      }
+    for (const sc of Array.from(doc.querySelectorAll("script"))) {
+      const t = sc.textContent ?? "";
+      if (t.length < 5e4 || k >= 1) continue;
+      k++;
+      L.push(`- script de ${t.length} caracteres | empieza con: ${corto(limpiar(t.slice(0, 160)), 160)}`);
+      L.push(`- apariciones: polycard=${(t.match(/polycard/gi) ?? []).length}, "components"=${(t.match(/"components"/g) ?? []).length}, "current_price"=${(t.match(/current_price/g) ?? []).length}, "price"=${(t.match(/"price"/g) ?? []).length}`);
+      const m = t.search(/"components"\s*:\s*\[/);
+      const m2 = m >= 0 ? m : t.search(/"(?:title|name)"\s*:\s*"[^"]*(?:ps5|playstation)/i);
+      if (m2 >= 0) L.push(`- fragmento alrededor del primer producto: \u2026${corto(limpiar(t.slice(Math.max(0, m2 - 300), m2 + 1500)), 1800)}\u2026`);
     }
-    if (k === 0) L.push("(ning\xFAn script menciona el producto)");
+    if (k === 0) L.push("(no hay scripts grandes con datos)");
     const precios = Array.from(doc.body.querySelectorAll("*")).filter((e) => e.children.length === 0 && /^\$\s?[\d.]{5,}/.test((e.textContent ?? "").trim()));
     L.push(`## Elementos que son solo un precio: ${precios.length}`);
     const conteo = /* @__PURE__ */ new Map();

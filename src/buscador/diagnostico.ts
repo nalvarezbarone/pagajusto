@@ -2,6 +2,13 @@
 // Se genera solo cuando la persona toca el botón y se copia; no se envía a ningún lado.
 import { extraerTodo } from "./extractores";
 
+/** Borra datos de sesión y de seguimiento antes de copiar cualquier trozo de script. */
+export function limpiar(t: string): string {
+  return t
+    .replace(/"(?:cookies|headers)"\s*:\s*\{[^}]*\}/gi, '"$1":"[borrado]"')
+    .replace(/"(?:orguseridp|user_?id|userid|_d2id|_fbp|_ga[^"]*|cp|x-[a-z0-9-]+|ip|email|nickname|cookie[^"]*)"\s*:\s*"[^"]*"/gi, '"[borrado]":"[borrado]"')
+    .replace(/\b(?:orguseridp|_d2id|_fbp)=[^;\s"]+/gi, "[borrado]");
+}
 const corto = (t: string | null | undefined, n = 80) => (t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const firma = (el: Element | null) => (el ? el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).slice(0, 3).join(".") : "") : "?");
 function cadena(el: Element | null, n = 7): string {
@@ -46,14 +53,20 @@ export function diagnosticarResultados(html: string, consulta: string, urlPedida
   }
   if (n === 0) L.push("(ningún texto visible coincide: los productos pueden venir dentro de un script)");
 
-  L.push("## Dentro de scripts (primeras 2 coincidencias)");
+  // Solo scripts GRANDES (los datos de la lista) y SIN datos de sesión: se borran cookies, ids de usuario y cabeceras.
+  L.push("## Datos de la lista dentro de scripts (sin datos de sesión)");
   let k = 0;
-  for (const s of Array.from(doc.querySelectorAll("script"))) {
-    const t = s.textContent ?? "";
-    const m = t.search(/playstation|ps5/i);
-    if (m >= 0 && k < 2) { k++; L.push(`- script de ${t.length} caracteres, id=${s.id || "-"}: …${corto(t.slice(Math.max(0, m - 120), m + 260), 380)}…`); }
+  for (const sc of Array.from(doc.querySelectorAll("script"))) {
+    const t = sc.textContent ?? "";
+    if (t.length < 50000 || k >= 1) continue;
+    k++;
+    L.push(`- script de ${t.length} caracteres | empieza con: ${corto(limpiar(t.slice(0, 160)), 160)}`);
+    L.push(`- apariciones: polycard=${(t.match(/polycard/gi) ?? []).length}, "components"=${(t.match(/"components"/g) ?? []).length}, "current_price"=${(t.match(/current_price/g) ?? []).length}, "price"=${(t.match(/"price"/g) ?? []).length}`);
+    const m = t.search(/"components"\s*:\s*\[/);
+    const m2 = m >= 0 ? m : t.search(/"(?:title|name)"\s*:\s*"[^"]*(?:ps5|playstation)/i);
+    if (m2 >= 0) L.push(`- fragmento alrededor del primer producto: …${corto(limpiar(t.slice(Math.max(0, m2 - 300), m2 + 1500)), 1800)}…`);
   }
-  if (k === 0) L.push("(ningún script menciona el producto)");
+  if (k === 0) L.push("(no hay scripts grandes con datos)");
 
   const precios = Array.from(doc.body.querySelectorAll("*")).filter((e) => e.children.length === 0 && /^\$\s?[\d.]{5,}/.test((e.textContent ?? "").trim()));
   L.push(`## Elementos que son solo un precio: ${precios.length}`);
