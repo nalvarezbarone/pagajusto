@@ -1,4 +1,4 @@
-import { aPublicaciones, consultaDeFicha, consultarTodas, FUENTES, fuentesParaEstado, type Modo } from "./buscador";
+import { aPublicaciones, consultaAmplia, consultaDeFicha, consultarTodas, FUENTES, fuentesParaEstado, type Modo } from "./buscador";
 import { calcular } from "../calculo/filtro";
 import { formatoPesos } from "../calculo/calculo";
 import { identificar } from "../identificador/consolas";
@@ -25,6 +25,7 @@ $("buscar").addEventListener("click", async () => {
   const { consultar: elegidas, omitidas } = fuentesParaEstado(marcadas, estado);
   const ficha = identificar($<HTMLInputElement>("producto").value);
   const consulta = consultaDeFicha(ficha);
+  const amplia = consultaAmplia(ficha);
   if (!ficha.esConsola || !consulta) { $("estado-busqueda").textContent = "No reconocí una consola en ese título."; return; }
 
   if (!elegidas.length) { $("estado-busqueda").textContent = "Ninguna de las fuentes elegidas vende usados."; return; }
@@ -34,12 +35,12 @@ $("buscar").addEventListener("click", async () => {
   const concedido = await chrome.permissions.request({ origins: origenes });
   if (!concedido) { $("estado-busqueda").textContent = "No diste el permiso: no se consultó nada."; return; }
 
-  $("estado-busqueda").textContent = `Buscando "${consulta}"…`;
+  $("estado-busqueda").textContent = `Buscando "${amplia}" (en Megatone: "${consulta}")…`;
   const t0 = performance.now();
-  const clave = `busqueda2:${modo}:${consulta}:${elegidas.map((f) => f.id).join(",")}`;
+  const clave = `busqueda3:${modo}:${consulta}|${amplia}:${elegidas.map((f) => f.id).join(",")}`;
   const ignorarCache = $<HTMLInputElement>("ignorar-cache").checked;
   const guardada = ignorarCache ? null : await cache.leer<{ mediciones: Awaited<ReturnType<typeof consultarTodas>> }>(clave, TTL_RESULTADOS_MS);
-  const mediciones = guardada?.mediciones ?? (await consultarTodas(elegidas, consulta, modo));
+  const mediciones = guardada?.mediciones ?? (await consultarTodas(elegidas, consulta, modo, amplia));
   // Solo se guardan búsquedas donde TODAS las fuentes respondieron bien (un fallo no se repite durante 24 h).
   if (!guardada && mediciones.every((m) => m.ok)) await cache.guardar(clave, { mediciones: mediciones.map((m) => ({ ...m, html: undefined, fuente: { ...m.fuente, url: undefined } })) as never });
   const total = (performance.now() - t0) / 1000;

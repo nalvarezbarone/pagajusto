@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aPublicaciones, consultaDeFicha, consultarFuente, consultarTodas, FUENTES, fuentesParaEstado } from "../src/buscador/buscador";
+import { aPublicaciones, consultaAmplia, consultaDeFicha, consultarFuente, consultarTodas, FUENTES, fuentesParaEstado } from "../src/buscador/buscador";
 import { calcular } from "../src/calculo/filtro";
 import { identificar } from "../src/identificador/consolas";
 
@@ -41,6 +41,23 @@ describe("plan B automático: ventana chica visible", () => {
     const m = await consultarFuente(megatone, "ps5", "fetch");
     expect(m.ok).toBe(true);
     expect(crear).not.toHaveBeenCalled();
+  });
+});
+
+describe("búsqueda amplia: pone primero el paquete exacto", () => {
+  it("con los juegos del paquete (y 'digital' si corresponde)", () => {
+    expect(consultaAmplia(identificar("PS5 Slim Standard + Astro Bot + Gran Turismo 7"))).toBe("ps5 slim astro bot gran turismo");
+    expect(consultaAmplia(identificar("PS5 Slim Digital + Astro Bot + Gran Turismo 7"))).toBe("ps5 slim digital astro bot gran turismo");
+    expect(consultaAmplia(identificar("Xbox Series X 1TB"))).toBe("xbox series x");
+  });
+  it("Mercado Libre y Frávega usan la amplia; Megatone la corta (su buscador cae en resultados sin relación si es muy larga)", async () => {
+    const pedidas: string[] = [];
+    vi.stubGlobal("fetch", async (u: string) => { pedidas.push(u); return respuesta(""); });
+    vi.stubGlobal("chrome", undefined);
+    await consultarTodas(FUENTES.filter((f) => ["ml", "fravega", "megatone"].includes(f.id)), "ps5 slim", "fetch", "ps5 slim astro bot gran turismo");
+    expect(pedidas.some((u) => u.includes("listado.mercadolibre.com.ar/ps5-slim-astro-bot-gran-turismo"))).toBe(true);
+    expect(pedidas.some((u) => u.includes("keyword=ps5%20slim%20astro%20bot%20gran%20turismo"))).toBe(true);
+    expect(pedidas.some((u) => u.includes("megatone.net/resultados-busqueda/?q=ps5%20slim") && !u.includes("astro"))).toBe(true);
   });
 });
 

@@ -86,3 +86,13 @@
 4. Reglas nuevas: packs con 2 joysticks no se comparan con los de 1 (distorsionan el precio); "Astro" solo = Astro Bot; lectoras externas ("lectora disco consola…", "disc drive") son accesorios; "Consola Física…", "Consola Digital…" ya no se descartan por el prefijo.
 
 **Limitación estructural (no es un error):** un paquete tan específico (Standard + Astro Bot + GT7, edición de disco) tiene pocos vendedores. El documento ya advertía que la dispersión de ese caso era grande. 27 de 68 resultados son la edición *Digital* del mismo pack. Para probar el número conviene también el caso "PS5 Slim Digital + Astro Bot + GT7", donde el documento observó coincidencia de precios.
+
+## Ronda 9 — 2º resumen real (versión 8b819f4, 16/11/2026)
+
+Mismo producto (Standard + Astro Bot + GT7, Nuevo). Tiempo **2,6 s** ✔. ML 47 · Frávega 15 · Megatone 6. **2 comparables** ($2.099.999 ML; $2.812.499 Megatone) → todavía sin número.
+
+De los 66 descartados, errores míos:
+- `$2.549.056 · "Combo Playstation: Consola Ps5 Slim **Std** Astro Bot Y Gt7"` → **es exactamente el producto buscado**; "Std" (= Standard) no se reconocía. Con él serían 3 comparables.
+- "Disk Edition" (con k) no se reconocía como edición con disco; "GOW (Ragnarok)" figuraba como paquete no reconocido.
+
+**Cambios:** `std`/`disk`/`gow ragnarok` reconocidos; **búsqueda amplia**: Mercado Libre y Frávega reciben las palabras del paquete (ej. "ps5 slim astro bot gran turismo") para que el paquete exacto salga entre los primeros resultados (ML solo muestra ~48 de miles); Megatone sigue con la corta (su buscador devuelve resultados sin relación si la búsqueda es larga).

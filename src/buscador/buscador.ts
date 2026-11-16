@@ -18,6 +18,8 @@ export interface FuenteDef {
   secundaria?: boolean;
   /** ¿Vende usados? Las tiendas de electrodomésticos no: si se busca "usado" no se las consulta (menos consultas, y no tiene sentido). */
   vendeUsados: boolean;
+  /** Esta fuente entiende búsquedas largas (con los juegos del paquete) y ordena por relevancia: ahí aparece primero el paquete exacto. */
+  busquedaAmplia?: boolean;
 }
 
 const guiones = (q: string) => q.trim().toLowerCase().replace(/\s+/g, "-");
@@ -25,14 +27,25 @@ const mas = (q: string) => encodeURIComponent(q.trim());
 
 export const FUENTES: FuenteDef[] = [
   { id: "ml", nombre: "Mercado Libre", origenes: ["https://listado.mercadolibre.com.ar/*", "https://www.mercadolibre.com.ar/*"],
-    url: (q) => `https://listado.mercadolibre.com.ar/${guiones(q)}`, vendedor: "mercado-libre", fuente: "mercado-libre", estadoPorDefecto: "nuevo", vendeUsados: true },
+    url: (q) => `https://listado.mercadolibre.com.ar/${guiones(q)}`, vendedor: "mercado-libre", fuente: "mercado-libre", estadoPorDefecto: "nuevo", vendeUsados: true, busquedaAmplia: true },
   { id: "fravega", nombre: "Frávega", origenes: ["https://www.fravega.com/*"],
-    url: (q) => `https://www.fravega.com/l/?keyword=${mas(q)}`, vendedor: "tienda-grande", fuente: "tienda", estadoPorDefecto: "nuevo", vendeUsados: false },
+    url: (q) => `https://www.fravega.com/l/?keyword=${mas(q)}`, vendedor: "tienda-grande", fuente: "tienda", estadoPorDefecto: "nuevo", vendeUsados: false, busquedaAmplia: true },
   { id: "megatone", nombre: "Megatone", origenes: ["https://www.megatone.net/*"],
     url: (q) => `https://www.megatone.net/resultados-busqueda/?q=${mas(q)}`, vendedor: "tienda-grande", fuente: "tienda", estadoPorDefecto: "nuevo", vendeUsados: false },
   { id: "hardgamers", nombre: "HardGamers (secundaria)", origenes: ["https://www.hardgamers.com.ar/*"],
     url: (q) => `https://www.hardgamers.com.ar/search?q=${mas(q)}`, vendedor: "tienda-grande", fuente: "otra", estadoPorDefecto: "nuevo", secundaria: true, vendeUsados: false },
 ];
+
+/** Nombres de juegos de paquete tal como se escriben en un buscador. */
+const JUEGO_EN_BUSCADOR: Record<string, string> = { "astro-bot": "astro bot", "gran-turismo-7": "gran turismo", fortnite: "fortnite", "spider-man": "spiderman", "god-of-war": "god of war", "call-of-duty": "call of duty", "ea-fc": "fc", forza: "forza", minecraft: "minecraft" };
+
+/** Búsqueda larga: familia + modelo + (digital) + juegos del paquete. Pone primero los resultados que coinciden con el paquete buscado. */
+export function consultaAmplia(f: Ficha): string {
+  const base = consultaDeFicha(f);
+  const edicion = f.edicion === "digital" ? "digital" : "";
+  const juegos = f.paquete.map((j) => JUEGO_EN_BUSCADOR[j]).filter(Boolean);
+  return [base, edicion, ...juegos].filter(Boolean).join(" ");
+}
 
 /** Si se busca "usado", las tiendas que solo venden nuevo no se consultan. */
 export function fuentesParaEstado(fuentes: FuenteDef[], estado: "nuevo" | "usado"): { consultar: FuenteDef[]; omitidas: FuenteDef[] } {
@@ -137,8 +150,8 @@ async function consultarUnaVez(f: FuenteDef, consulta: string, modo: Modo): Prom
 }
 
 /** Una consulta por fuente, todas a la vez (así el tiempo total es el de la más lenta). */
-export async function consultarTodas(fuentes: FuenteDef[], consulta: string, modo: Modo): Promise<Medicion[]> {
-  return Promise.all(fuentes.map((f) => consultarFuente(f, consulta, modo)));
+export async function consultarTodas(fuentes: FuenteDef[], consulta: string, modo: Modo, amplia?: string): Promise<Medicion[]> {
+  return Promise.all(fuentes.map((f) => consultarFuente(f, f.busquedaAmplia && amplia ? amplia : consulta, modo)));
 }
 
 // ---------- De productos crudos a publicaciones para el cálculo ----------

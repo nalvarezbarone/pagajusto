@@ -206,3 +206,22 @@ describe("modelo no indicado: se acepta con un supuesto declarado", () => {
     expect(mismoProducto(objetivo, identificar("Consola PS5 Pro Digital + Astro Bot + Gran Turismo 7")).motivo).toBe("otro modelo");
   });
 });
+
+describe("RESUMEN REAL, 2ª vuelta (16/11/2026)", () => {
+  const objetivo = identificar("PS5 Slim Standard + Astro Bot + Gran Turismo 7");
+  it("'Std' = Standard: el combo exacto de Megatone ES el producto buscado (se descartaba por error)", () => {
+    const f = identificar("Combo Playstation: Consola Ps5 Slim Std Astro Bot Y Gt7 Blanca");
+    expect(f.edicion).toBe("disco");
+    expect(f.paquete).toEqual(["astro-bot", "gran-turismo-7"]);
+    expect(mismoProducto(objetivo, f).igual).toBe(true);
+  });
+  it("'Disk Edition' (con k) es edición con disco", () => expect(identificar("Consola Sony Playstation 5 Slim Disk Edition de 1 TB blanca").edicion).toBe("disco"));
+  it("GOW = God of War: es un juego conocido, no 'paquete no reconocido'", () => {
+    expect(identificar("Consola Ps5 5 Slim Con Lectora + Gow Ragnarok Ps5 Soy Gamer").paqueteNoReconocido).toBe(false);
+  });
+  it("sigue descartando lo que corresponde", () => {
+    expect(identificar("Unidad De Disco Para Ps5 Digital Edition Slim Blanco").esConsola).toBe(false);
+    expect(identificar("Ventilador Enfriador Para Ps5 Slim 2 Velocidades Led Negro").esConsola).toBe(false);
+    expect(mismoProducto(objetivo, identificar("Consola PlayStation 5 Pro Digital de 2 TB Blanca (CFI-7020)")).motivo).toBe("otro modelo");
+  });
+});
