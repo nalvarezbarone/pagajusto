@@ -1,4 +1,4 @@
-import { CASOS, TITULO_EJEMPLO, publicacionesDeEjemplo, type CasoEjemplo } from "../datos/ejemplos";
+import { CASOS, DOLAR_EJEMPLO, TITULO_EJEMPLO, publicacionesDeEjemplo, type CasoEjemplo } from "../datos/ejemplos";
 import { formatoPesos } from "../calculo/calculo";
 import { calcular, type Resultado, type TipoVendedor } from "../calculo/filtro";
 import { identificar } from "../identificador/consolas";
@@ -36,13 +36,24 @@ function detalle(r: Resultado): string {
     </details>`;
 }
 
-function dibujar(caso: CasoEjemplo): void {
+// Estado de la pantalla
+let casoActual: CasoEjemplo = CASOS[0];
+let estadoBuscado: "nuevo" | "usado" = "nuevo";
+let manual: { valor: number; moneda: "ARS" | "USD" } | null = null;
+
+function dibujar(): void {
+  const caso = casoActual;
   const panel = document.getElementById("panel")!;
-  const r = calcular(publicacionesDeEjemplo(caso), {
+  const visto = manual ?? { valor: caso.precioVisto, moneda: "ARS" as const };
+  const r = calcular(publicacionesDeEjemplo(caso, visto), {
     objetivo: identificar(TITULO_EJEMPLO),
     hoy: "2026-11-16",
-    cotizacionDolar: null,
+    cotizacionDolar: DOLAR_EJEMPLO,
+    estadoBuscado,
   });
+  const textoVisto = manual
+    ? `${manual.moneda === "USD" ? "USD " + manual.valor.toLocaleString("es-AR") + " ≈ " : ""}${formatoPesos(r.precioVisto ?? manual.valor)} (escrito a mano)`
+    : formatoPesos(caso.precioVisto);
   const n = r.cantidad;
 
   let bloqueNumero: string;
@@ -59,11 +70,13 @@ function dibujar(caso: CasoEjemplo): void {
   }
 
   panel.innerHTML = `
-    <p class="producto">Producto de ejemplo · precio visto: ${formatoPesos(caso.precioVisto)}</p>
+    <p class="producto">Producto de ejemplo · ${estadoBuscado === "usado" ? "USADO" : "NUEVO"} · precio visto: ${textoVisto}</p>
     ${bloqueNumero}
     ${bloqueSemaforo}
     <p class="detalle">Basado en ${n} ${n === 1 ? "precio" : "precios"}</p>
     <span class="confianza">${ETIQUETA_CONFIANZA[r.confianza]}</span>
+    ${r.bajoPorFaltaDeGrado ? `<p class="aviso-chico">Bajó la confianza: más de la mitad de los usados no dice en qué estado está.</p>` : ""}
+    ${manual?.moneda === "USD" ? `<p class="aviso-chico">Convertido con un dólar de EJEMPLO ($ ${DOLAR_EJEMPLO.toLocaleString("es-AR")}). El dólar oficial real se conecta en el Hito 8.</p>` : ""}
     <div class="consejo">${caso.consejo}</div>
     ${detalle(r)}
   `;
@@ -76,8 +89,21 @@ for (const c of CASOS) {
   op.textContent = c.nombre;
   selector.appendChild(op);
 }
-selector.addEventListener("change", () => dibujar(CASOS.find((c) => c.id === selector.value)!));
-dibujar(CASOS[0]);
+selector.addEventListener("change", () => { casoActual = CASOS.find((c) => c.id === selector.value)!; dibujar(); });
+document.querySelectorAll<HTMLInputElement>('input[name="estado"]').forEach((el) =>
+  el.addEventListener("change", () => { estadoBuscado = el.value as "nuevo" | "usado"; dibujar(); }));
+document.getElementById("manual-usar")!.addEventListener("click", () => {
+  const v = Number((document.getElementById("manual-valor") as HTMLInputElement).value);
+  if (!(v > 0)) return;
+  manual = { valor: v, moneda: (document.getElementById("manual-moneda") as HTMLSelectElement).value as "ARS" | "USD" };
+  dibujar();
+});
+document.getElementById("manual-borrar")!.addEventListener("click", () => {
+  manual = null;
+  (document.getElementById("manual-valor") as HTMLInputElement).value = "";
+  dibujar();
+});
+dibujar();
 
 document.getElementById("abrir-flyers")!.addEventListener("click", () => {
   void chrome.tabs.create({ url: chrome.runtime.getURL("flyers.html") });

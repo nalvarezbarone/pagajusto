@@ -2,7 +2,7 @@
 // No lee ningún sitio: recibe publicaciones ya leídas y devuelve el número y el motivo de cada descarte.
 
 import { confianza, mediana, semaforo, type Confianza, type Semaforo } from "./calculo";
-import { identificar, mismoProducto, type Ficha } from "../identificador/consolas";
+import { identificar, mismoProducto, type EstadoTitulo, type Ficha, type GradoUsado } from "../identificador/consolas";
 
 export type TipoVendedor = "tienda-grande" | "mercado-libre" | "importador" | "informal";
 export type Fuente = "tienda" | "mercado-libre" | "instagram" | "marketplace" | "otra";
@@ -23,6 +23,10 @@ export interface Publicacion {
   vendida?: boolean;
   /** Fecha de la publicación, o null si no se pudo leer. */
   fecha: string | null;
+  /** Nuevo / usado / reacondicionado. Si no viene, se intenta sacar del título; si tampoco, se descarta. */
+  estado?: EstadoTitulo | null;
+  /** Grado del usado, si se conoce. Si no viene, se intenta sacar del título. */
+  gradoUsado?: GradoUsado | null;
   /** Es la publicación que la persona está mirando: siempre cuenta como válida. */
   esLaVista?: boolean;
 }
@@ -40,6 +44,9 @@ export interface Resultado {
   medianaPorVendedor: Partial<Record<TipoVendedor, { mediana: number; cantidad: number }>>;
   cantidad: number;
   confianza: Confianza;
+  estadoBuscado: "nuevo" | "usado";
+  /** Solo usados: más de la mitad de los precios usados no dice en qué estado está (bajó la confianza un nivel). */
+  bajoPorFaltaDeGrado: boolean;
   /** Semáforo del precio visto contra la mediana; null si no hay suficientes datos. */
   semaforo: Semaforo | null;
   precioVisto: number | null;
@@ -50,6 +57,8 @@ export interface Opciones {
   objetivo: Ficha;
   /** Fecha de hoy (AAAA-MM-DD), para poder probar con cualquier día. */
   hoy: string;
+  /** Qué estado busca la persona. Por defecto "nuevo". */
+  estadoBuscado?: "nuevo" | "usado";
   /** Pesos por dólar (dólar oficial del momento). Null si no se pudo obtener. */
   cotizacionDolar: number | null;
 }
@@ -62,6 +71,7 @@ function diasEntre(desde: string, hasta: string): number {
 }
 
 export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado {
+  const estadoBuscado = op.estadoBuscado ?? "nuevo";
   const usadas: Resultado["usadas"] = [];
   const descartadas: Descartada[] = [];
   let precioVisto: number | null = null;
@@ -84,6 +94,16 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
     if (!p.esLaVista) {
       const mismo = mismoProducto(op.objetivo, identificar(p.titulo));
       if (!mismo.igual) { descartar(mismo.motivo ?? "otro producto"); continue; }
+      const estado = p.estado ?? identificar(p.titulo).estado;
+      if (!estado) { descartar("no dice si es nuevo o usado"); continue; }
+      if (estado === "reacondicionado") { descartar("reacondicionado (se compara por separado)"); continue; }
+      if (estado !== estadoBuscado) { descartar(`es ${estado} (estás buscando ${estadoBuscado})`); continue; }
+      if (estadoBuscado === "usado") {
+        const grado = p.gradoUsado ?? identificar(p.titulo).gradoUsado;
+        if (grado === "con-detalles") { descartar("usado con detalles o fallas (se excluye)"); continue; }
+        if (!grado) avisos.push("usado sin dato del grado de estado");
+        else avisos.push(`usado: ${grado === "como-nuevo" ? "como nuevo" : "buen estado"}`);
+      }
       if (!p.hayStock) { descartar("agotado"); continue; }
       if (p.noDisponibleUbicacion) { descartar("no disponible para tu ubicación"); continue; }
       if (p.vendida) { descartar("marcada como vendida"); continue; }
@@ -114,7 +134,16 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
     if (m !== null) porVendedor[v] = { mediana: m, cantidad: lista.length };
   }
 
-  const nivel = confianza(todos.length);
+  let nivel = confianza(todos.length);
+  // Usados: si más de la mitad no dice en qué estado está, la confianza baja un nivel.
+  let bajoPorFaltaDeGrado = false;
+  if (estadoBuscado === "usado" && usadas.length > 0) {
+    const sinGrado = usadas.filter((u) => u.avisos.some((a) => a.includes("sin dato del grado"))).length;
+    if (sinGrado > usadas.length / 2) {
+      bajoPorFaltaDeGrado = true;
+      nivel = nivel === "muy-confiable" ? "orientativo" : "pocos-datos";
+    }
+  }
   const med = mediana(todos);
   const hayNumero = nivel !== "pocos-datos" && med !== null;
   return {
@@ -124,6 +153,8 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
     medianaPorVendedor: porVendedor,
     cantidad: todos.length,
     confianza: nivel,
+    estadoBuscado,
+    bajoPorFaltaDeGrado,
     semaforo: hayNumero && precioVisto !== null ? semaforo(precioVisto, med!) : null,
     precioVisto,
   };

@@ -2,7 +2,7 @@
 
 Extensión de Chrome y Edge (Manifest V3, TypeScript) que muestra un precio de referencia para no pagar de más. Plan: `docs/plan-mvp.md`. Decisiones: `docs/decisiones.md`.
 
-**Estado:** Hitos 1, 2, 6 y 7 hechos (el panel usa el cálculo real pero con publicaciones de EJEMPLO; ninguna parte lee todavía sitios reales). Hitos 3, 4 y 5 esperan al dueño.
+**Estado:** Hitos 1, 2 (cerrado: precio de imágenes a mano), 6, 7 y 10 (usados) hechos (el panel usa el cálculo real pero con publicaciones de EJEMPLO; ninguna parte lee todavía sitios reales). Hitos 3, 4 y 5 esperan al dueño.
 
 ## Armar y probar
 ```

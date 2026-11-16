@@ -22,3 +22,9 @@ select { margin-left: 6px; font-size: 12px; }
 .origen ul { margin: 4px 0 8px; padding-left: 18px; }
 .chico { margin: 6px 0 0; color: #52606d; }
 body { max-height: 600px; }
+
+.controles { padding: 10px 16px 0; font-size: 13px; }
+.fila-c { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.manual summary { cursor: pointer; color: #0b6bcb; margin-top: 6px; }
+.manual input[type=number] { width: 130px; padding: 4px; }
+.aviso-chico { color: #b7791f; font-size: 12px; margin: 6px 0 0; }

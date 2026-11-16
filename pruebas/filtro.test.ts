@@ -6,7 +6,7 @@ const objetivo = identificar("PS5 Slim Digital + Astro Bot + Gran Turismo 7");
 const TITULO = "PlayStation 5 Slim Digital + Astro Bot + Gran Turismo 7";
 const base = (o: Partial<Publicacion> = {}): Publicacion => ({
   titulo: TITULO, precio: 1000, moneda: "ARS", tipoPrecio: "contado", fuente: "tienda",
-  vendedor: "tienda-grande", hayStock: true, fecha: null, ...o,
+  vendedor: "tienda-grande", hayStock: true, fecha: null, estado: "nuevo", ...o,
 });
 const op = { objetivo, hoy: "2026-11-16", cotizacionDolar: 1000 };
 const motivos = (r: ReturnType<typeof calcular>) => r.descartadas.map((d) => d.motivo);
@@ -72,5 +72,37 @@ describe("mediana, confianza y semáforo", () => {
     expect(r.medianaPorVendedor["tienda-grande"]).toEqual({ mediana: 1000, cantidad: 1 });
     expect(r.medianaPorVendedor["mercado-libre"]).toEqual({ mediana: 1300, cantidad: 2 });
     expect(r.medianaPorVendedor.importador).toBeUndefined();
+  });
+});
+
+describe("nuevo / usado (Hito 10)", () => {
+  const usado = (o: Partial<Publicacion> = {}) => base({ estado: "usado", fuente: "marketplace", vendedor: "informal", fecha: "2026-11-10", ...o });
+  const opU = { ...op, estadoBuscado: "usado" as const };
+  it("buscando nuevo, descarta usados", () => expect(motivos(calcular([usado()], op))[0]).toContain("es usado"));
+  it("buscando usado, descarta nuevos", () => expect(motivos(calcular([base()], opU))[0]).toContain("es nuevo"));
+  it("reacondicionado va aparte (no entra ni en nuevo ni en usado)", () => {
+    expect(motivos(calcular([base({ estado: "reacondicionado" })], op))[0]).toContain("reacondicionado");
+    expect(motivos(calcular([base({ estado: "reacondicionado" })], opU))[0]).toContain("reacondicionado");
+  });
+  it("usado con detalles se excluye", () => expect(motivos(calcular([usado({ gradoUsado: "con-detalles" })], opU))[0]).toContain("con detalles"));
+  it("sin estado en título ni dato: se descarta", () => {
+    expect(motivos(calcular([base({ estado: null, titulo: TITULO })], op))[0]).toContain("no dice si es nuevo o usado");
+  });
+  it("estado se saca del título si no viene", () => {
+    const r = calcular([base({ estado: undefined, titulo: TITULO + " usada impecable", fuente: "marketplace", vendedor: "informal", fecha: "2026-11-10" })], opU);
+    expect(r.cantidad).toBe(1);
+  });
+  it("más de la mitad sin grado: baja un nivel (8 → orientativo)", () => {
+    const r = calcular([1, 2, 3, 4, 5, 6, 7, 8].map((i) => usado({ precio: 1000 + i })), opU);
+    expect(r.bajoPorFaltaDeGrado).toBe(true);
+    expect(r.confianza).toBe("orientativo");
+  });
+  it("con grado conocido no baja", () => {
+    const r = calcular([1, 2, 3, 4, 5, 6, 7, 8].map((i) => usado({ precio: 1000 + i, gradoUsado: "buen-estado" })), opU);
+    expect(r.bajoPorFaltaDeGrado).toBe(false);
+    expect(r.confianza).toBe("muy-confiable");
+  });
+  it("la que mirás cuenta aunque sea de otro estado", () => {
+    expect(calcular([base({ esLaVista: true })], opU).cantidad).toBe(1);
   });
 });

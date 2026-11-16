@@ -5,6 +5,8 @@ export type Familia = "ps5" | "xbox-series" | "switch" | "switch2";
 export type ModeloConsola = "slim" | "pro" | "original" | "x" | "s" | "oled" | "lite" | "standard";
 export type Edicion = "digital" | "disco";
 export type EstadoTitulo = "nuevo" | "usado" | "reacondicionado";
+/** Grado de un usado (simple): como nuevo, buen estado, con detalles (se excluye) o sin dato (null). */
+export type GradoUsado = "como-nuevo" | "buen-estado" | "con-detalles";
 
 export interface Ficha {
   /** true si es una consola (no accesorio, ni juego suelto). */
@@ -20,6 +22,7 @@ export interface Ficha {
   /** El título parece traer un paquete, pero hay cosas que no reconocemos. */
   paqueteNoReconocido: boolean;
   estado: EstadoTitulo | null;
+  gradoUsado: GradoUsado | null;
 }
 
 const sinAcentos = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -67,6 +70,7 @@ export function identificar(tituloOriginal: string): Ficha {
     paquete: [],
     paqueteNoReconocido: false,
     estado: null,
+    gradoUsado: null,
   };
 
   // 1) Familia
@@ -119,6 +123,11 @@ export function identificar(tituloOriginal: string): Ficha {
   else if (/\b(usad[ao]|segunda mano|impecable|como nueva?|poco uso|\d+ meses? de uso)\b/.test(t)) ficha.estado = "usado";
   else if (/\b(nuev[ao]|sellad[ao]|0 ?km|cerrad[ao])\b/.test(t)) ficha.estado = "nuevo";
 
+  // 6b) Grado del usado. "Con detalles" gana si aparece cualquier señal de falla o reparación.
+  if (/\b(detalles?|falla[s]?|rayon(?:es)?|rota|roto|reparad[ao]|piezas cambiadas|sin garantia de funcionamiento|desgaste fuerte|golpe[s]?|fisura)\b/.test(t)) ficha.gradoUsado = "con-detalles";
+  else if (/\b(como nuev[ao]|impecable|con caja|caja original|poco uso|\d+ meses? de uso|casi nuev[ao])\b/.test(t)) ficha.gradoUsado = "como-nuevo";
+  else if (/\b(buen estado|muy buen estado|funciona perfecto|funciona bien|marcas? de uso|detalles? esteticos? minimos?)\b/.test(t)) ficha.gradoUsado = "buen-estado";
+
   // 7) Paquete de juegos
   const encontrados = new Set<string>();
   let resto = t;
@@ -134,7 +143,7 @@ export function identificar(tituloOriginal: string): Ficha {
   if (m) {
     const cola = m[1]
       .replace(/\b(?:1|2|3|\d+)\s?(?:tb|gb)\b/g, " ")
-      .replace(/\b(?:joystick|control(?:es)?|mando|dualsense|consola|console|digital|disco|lector|slim|pro|standard|edition|nuev[ao]|usad[ao]|sellad[ao]|garantia|envio|gratis|oficial|original|en|cuotas?|sin|interes|de|la|el|y|e|o|con|para|un|una|incluye|juegos?|ps5|playstation|5|xbox|series|x|s|nintendo|switch)\b/g, " ")
+      .replace(/\b(?:joystick|control(?:es)?|mando|dualsense|consola|console|digital|disco|lector|slim|pro|standard|edition|nuev[ao]|usad[ao]|sellad[ao]|impecable|reacondicionad[ao]|como|estado|buen|muy|detalles?|caja|uso|poco|casi|meses|mes|perfecto|funciona|bien|marcas?|garantia|envio|gratis|oficial|original|en|cuotas?|sin|interes|de|la|el|y|e|o|con|para|un|una|incluye|juegos?|ps5|playstation|5|xbox|series|x|s|nintendo|switch)\b/g, " ")
       .replace(/[^a-z0-9]+/g, " ")
       .trim();
     if (cola.length >= 3) ficha.paqueteNoReconocido = true;

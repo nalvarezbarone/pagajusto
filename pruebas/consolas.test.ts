@@ -73,3 +73,18 @@ describe("mismoProducto", () => {
   it("accesorio", () => expect(mismoProducto(objetivo, identificar("Joystick PS5")).igual).toBe(false));
   it("paquete no reconocido", () => expect(mismoProducto(objetivo, identificar("PS5 Slim Digital + Astro Bot + GT7 + Cosa Rara")).motivo).toBe("paquete no reconocido"));
 });
+
+describe("grado del usado", () => {
+  it.each([
+    ["PS5 Slim usada como nueva con caja", "como-nuevo"],
+    ["PS5 Slim usada, buen estado, marcas de uso", "buen-estado"],
+    ["PS5 Slim usada con detalles en el lector", "con-detalles"],
+    ["PS5 Slim usada, reparada", "con-detalles"],
+    ["PS5 Slim usada", null],
+  ])("%s → %s", (t, g) => expect(identificar(t).gradoUsado).toBe(g));
+});
+
+it("palabras de estado después de los juegos no son un juego desconocido", () => {
+  expect(identificar("PS5 Slim Digital + Astro Bot + Gran Turismo 7 usada impecable").paqueteNoReconocido).toBe(false);
+  expect(identificar("PS5 Slim Digital + Astro Bot usada, buen estado, con caja").paqueteNoReconocido).toBe(false);
+});

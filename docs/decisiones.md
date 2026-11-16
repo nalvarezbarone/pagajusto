@@ -10,6 +10,7 @@ Base: `docs/documento-base.pdf` y `docs/plan-mvp.md` (plan aprobado el 16/11/202
 - Semáforo (a calibrar): verde hasta +5% sobre la mediana; "barato" si está más de 10% por debajo; amarillo entre +5% y +15%; rojo por encima de +15%.
 - Usados: opción "nuevo" / "usado"; el número usa solo precios de ese estado.
 - Flyers de Instagram: entran al MVP solo si la prueba con flyers reales sale bien y no es compleja.
+- **Hito 2 CERRADO (16/11/2026, el dueño decidió):** los flyers **no se leen automáticamente** (la prueba no llegó a 7 de 10; falló sobre todo con letras decoradas). Cuando el precio está en una imagen, el panel pide **escribirlo a mano, eligiendo Pesos o Dólares**. Se puede reintentar la lectura automática más adelante. Registro de la prueba en `docs/pruebas/hito2-flyers.md`.
 - Todo corre en el navegador si es factible.
 - Términos de uso: pocas consultas por clic, solo a pedido.
 - **Cambio de regla (16/11/2026, el dueño lo decidió):** la revisión del abogado **ya no frena** la programación de los hitos 4 en adelante. Se avanza siguiendo los patrones de extensiones existentes (abajo). La consulta con un abogado es un paso **recomendado antes de publicar en las tiendas (Hito 11)**. Esto reduce el riesgo pero **no es una garantía legal**. Queda como riesgo abierto: Instagram y Marketplace (los términos de Meta prohíben acceso automatizado) y la consulta en vivo a varias tiendas y Mercado Libre, que ningún precedente verificado hace.
@@ -47,3 +48,12 @@ Detalle y fuentes en `docs/terminos-de-uso.md`, sección "Precedentes".
 - **Precio base en flyers (Hito 2):** el lector distingue "cuota", "otra opción de compra" y "sin impuestos" y no los usa como precio base. Un "$" con monto menor a $10.000 se marca como "¿dólares?" (en los flyers de ejemplo del dueño, como 559$, el monto es en dólares).
 - **Un precio del mismo valor repetido en el mismo flyer** se cuenta una sola vez.
 - **Riesgo confirmado del Hito 2:** el OCR puede leer mal letras decoradas (en una prueba sintética leyó 655$ como 6055$). Los flyers con tipografía decorada son el punto débil.
+
+## Hito 10 (usados) — supuestos de Claude, a revisar
+
+- El panel tiene el selector **Nuevo / Usado**; el número usa solo precios de ese estado. **Reacondicionado** queda siempre aparte (no entra ni en nuevo ni en usado).
+- Grados de un usado: **como nuevo**, **buen estado**, **con detalles** (se excluye del cálculo: fallas, reparaciones, rayones, golpes) y **sin dato**. El grado se saca del título con palabras clave; es una primera versión y hay que ajustarla con títulos reales.
+- Si la publicación **no dice si es nuevo o usado** (ni en el dato ni en el título), se **descarta** con ese motivo. Motivo: en Instagram y Marketplace casi nunca está explícito y mezclarlo distorsiona el número. Las tiendas grandes se marcarán como "nuevo" por defecto cuando se programe la lectura (Hito 4).
+- **Confianza de usados:** si más de la mitad de los precios usados no tiene grado, la confianza baja un nivel (muy confiable → orientativo; orientativo → pocos datos, y en ese caso no se muestra número).
+- Todavía **no se probó con publicaciones reales**: los datos del panel son de ejemplo.
+- Carga manual del precio: cuando es en dólares se convierte con un dólar de EJEMPLO ($1.000) hasta que se conecte el dólar oficial real (Hito 8).

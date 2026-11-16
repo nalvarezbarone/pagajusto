@@ -7,6 +7,23 @@
 </head>
 <body>
   <div class="ejemplo">DATOS DE EJEMPLO</div>
+  <section class="controles">
+    <div class="fila-c">
+      <span>Busco:</span>
+      <label><input type="radio" name="estado" value="nuevo" checked> Nuevo</label>
+      <label><input type="radio" name="estado" value="usado"> Usado</label>
+    </div>
+    <details class="manual">
+      <summary>¿Es una imagen o no leyó el precio? Escribilo a mano</summary>
+      <div class="fila-c">
+        <input id="manual-valor" type="number" min="0" placeholder="Precio que ves">
+        <select id="manual-moneda"><option value="ARS">Pesos ($)</option><option value="USD">Dólares (USD)</option></select>
+        <button id="manual-usar" type="button">Usar</button>
+        <button id="manual-borrar" type="button">Borrar</button>
+      </div>
+      <p class="chico" id="manual-dolar-nota"></p>
+    </details>
+  </section>
   <main id="panel"></main>
   <footer>
     <button id="abrir-flyers" type="button">Abrir prueba de flyers (Hito 2)</button><br><br>
