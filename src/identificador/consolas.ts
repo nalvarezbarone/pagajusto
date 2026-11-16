@@ -199,24 +199,34 @@ export function identificar(tituloOriginal: string): Ficha {
   return ficha;
 }
 
+export interface OpcionesComparacion {
+  /** No exigir el mismo paquete de juegos ni la misma cantidad de joysticks. */
+  ignorarPaquete?: boolean;
+  /** No exigir la misma edición (digital / con disco). */
+  ignorarEdicion?: boolean;
+}
+
 /**
  * ¿Son "el mismo producto"? Solo compara lo que está bien definido en ambas fichas.
- * Si la otra publicación NO dice el modelo (ej. "Consola PS5 + juegos" sin la palabra "Slim"), se la acepta pero queda anotado como supuesto:
- * muchos vendedores lo omiten y, si se descartaran todos, casi nunca habría suficientes precios. Decisión a confirmar con el dueño.
+ * Lo que la otra publicación NO dice (modelo, edición) se acepta como SUPUESTO declarado: muchos vendedores lo omiten y, si se descartaran
+ * todos, casi nunca habría suficientes precios. Decisión del dueño (16/11/2026): "englobar las consolas".
+ * Con `opciones` se puede ampliar la comparación (ver `calcularEscalonado`).
  */
-export function mismoProducto(objetivo: Ficha, otra: Ficha): { igual: boolean; motivo?: string; supuestos?: string[]; detalle?: string } {
+export function mismoProducto(objetivo: Ficha, otra: Ficha, opciones: OpcionesComparacion = {}): { igual: boolean; motivo?: string; supuestos?: string[]; detalle?: string } {
   const supuestos: string[] = [];
   if (!otra.esConsola) return { igual: false, motivo: otra.excluidoPor ?? "no es una consola", detalle: otra.detalle ?? undefined };
   if (objetivo.familia !== otra.familia) return { igual: false, motivo: "otra familia de consola" };
   if (objetivo.modelo && otra.modelo && otra.modelo !== objetivo.modelo) return { igual: false, motivo: "otro modelo" };
   if (objetivo.modelo && !otra.modelo) supuestos.push("no dice el modelo (se supone " + objetivo.modelo + ")");
-  if (objetivo.edicion && otra.edicion && objetivo.edicion !== otra.edicion) return { igual: false, motivo: "otra edición (digital / disco)" };
-  if (objetivo.edicion && !otra.edicion) return { igual: false, motivo: "no dice si es digital o con disco" };
+  if (!opciones.ignorarEdicion && objetivo.edicion) {
+    if (otra.edicion && objetivo.edicion !== otra.edicion) return { igual: false, motivo: "otra edición (digital / disco)" };
+    if (!otra.edicion) supuestos.push("no dice la edición (se supone " + (objetivo.edicion === "digital" ? "digital" : "con disco") + ")");
+  }
   if (objetivo.capacidad && otra.capacidad && objetivo.capacidad !== otra.capacidad) return { igual: false, motivo: "otra capacidad" };
-  if (objetivo.joysticks !== otra.joysticks) return { igual: false, motivo: "otra cantidad de joysticks" };
-  if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido", detalle: otra.detalle ?? undefined };
-  const a = objetivo.paquete.join("|");
-  const b = otra.paquete.join("|");
-  if (a !== b) return { igual: false, motivo: "otro paquete de juegos" };
+  if (!opciones.ignorarPaquete) {
+    if (objetivo.joysticks !== otra.joysticks) return { igual: false, motivo: "otra cantidad de joysticks" };
+    if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido", detalle: otra.detalle ?? undefined };
+    if (objetivo.paquete.join("|") !== otra.paquete.join("|")) return { igual: false, motivo: "otro paquete de juegos" };
+  }
   return supuestos.length ? { igual: true, supuestos } : { igual: true };
 }

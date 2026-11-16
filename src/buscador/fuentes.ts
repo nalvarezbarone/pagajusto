@@ -1,5 +1,5 @@
 import { aPublicaciones, consultaAmplia, consultaDeFicha, consultarTodas, FUENTES, fuentesParaEstado, type Modo } from "./buscador";
-import { calcular } from "../calculo/filtro";
+import { calcularEscalonado } from "../calculo/filtro";
 import { formatoPesos } from "../calculo/calculo";
 import { identificar } from "../identificador/consolas";
 import { diagnosticarResultados } from "./diagnostico";
@@ -70,7 +70,7 @@ $("buscar").addEventListener("click", async () => {
 
   // ---- Cálculo con el pipeline real
   const publicaciones = mediciones.flatMap(aPublicaciones);
-  const r = calcular(publicaciones, { objetivo: ficha, hoy: new Date().toISOString().slice(0, 10), cotizacionDolar: null, estadoBuscado: estado });
+  const r = calcularEscalonado(publicaciones, { objetivo: ficha, hoy: new Date().toISOString().slice(0, 10), cotizacionDolar: null, estadoBuscado: estado });
   ultimoResumen = armarResumen($<HTMLInputElement>("producto").value, estado, total, !!guardada, mediciones, r);
   $("copiar-caja").hidden = false;
   const area = $<HTMLTextAreaElement>("resumen-texto");
@@ -81,6 +81,7 @@ $("buscar").addEventListener("click", async () => {
   const motivos = new Map<string, number>();
   r.descartadas.forEach((d) => motivos.set(d.motivo, (motivos.get(d.motivo) ?? 0) + 1));
   caja.innerHTML = `<b>Resultado del cálculo (${estado})</b><br>
+    <p class="chico">Comparación: <b>${esc(r.nivel.nombre)}</b> (${esc(r.nivel.descripcion)}). Intentos: ${r.intentos.map((i) => `${esc(i.nivel.nombre)}: ${i.cantidad}`).join(" · ")}</p>
     ${r.medianaGeneral ? `Precio justo: <b>${formatoPesos(r.medianaGeneral)}</b>` : `<span class="amarillo">Sin número: hay ${r.cantidad} precios comparables (hacen falta 3 o más)</span>`}
     · basado en ${r.cantidad} precios · confianza: ${r.confianza}
     <details open><summary>Precios usados (${r.usadas.length})</summary><table>${r.usadas.map((u) => `<tr><td>${esc(u.publicacion.titulo.slice(0, 70))}</td><td>${esc(u.publicacion.fuente)}</td><td>${formatoPesos(u.precioPesos)}</td></tr>`).join("")}</table></details>
@@ -90,11 +91,12 @@ $("buscar").addEventListener("click", async () => {
 
 // ---- Botón: copia un resumen de TODO (tiempo, fuentes, cálculo, usados, descartados) para pegarlo en el chat
 let ultimoResumen = "";
-function armarResumen(titulo: string, estado: string, total: number, desdeCache: boolean, mediciones: Awaited<ReturnType<typeof consultarTodas>>, r: ReturnType<typeof calcular>): string {
+function armarResumen(titulo: string, estado: string, total: number, desdeCache: boolean, mediciones: Awaited<ReturnType<typeof consultarTodas>>, r: ReturnType<typeof calcularEscalonado>): string {
   const L: string[] = [];
   L.push(`# RESUMEN DE LA PRUEBA (versión ${__VERSION__})`);
   L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde caché)" : ""} (criterio 10 s)`);
   mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALLÓ (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1000).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
+  L.push(`COMPARACIÓN: nivel ${r.nivel.id} (${r.nivel.nombre}): ${r.nivel.descripcion}. Intentos: ${r.intentos.map((i) => `nivel ${i.nivel.id}=${i.cantidad} precios`).join(", ")}`);
   L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN NÚMERO: ${r.cantidad} precios comparables (hacen falta 3)`);
   const prec = r.usadas.map((u) => u.precioPesos);
   if (prec.length) L.push(`rango usado: ${formatoPesos(Math.min(...prec))} a ${formatoPesos(Math.max(...prec))}`);

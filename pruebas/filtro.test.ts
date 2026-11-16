@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcular, type Publicacion } from "../src/calculo/filtro";
+import { calcular, calcularEscalonado, type Publicacion } from "../src/calculo/filtro";
 import { identificar } from "../src/identificador/consolas";
 
 const objetivo = identificar("PS5 Slim Digital + Astro Bot + Gran Turismo 7");
@@ -122,5 +122,70 @@ describe("supuesto 'no dice el modelo' baja la confianza", () => {
     expect(r.bajoPorSupuestos).toBe(true);
     expect(r.confianza).toBe("orientativo");
     expect(r.usadas[0].avisos.join()).toContain("no dice el modelo");
+  });
+});
+
+describe("comparación por escalones: 'englobar las consolas' (pedido del dueño, 16/11/2026)", () => {
+  const obj = identificar("PS5 Slim Standard + Astro Bot + Gran Turismo 7");
+  const pub = (titulo: string, precio: number): Publicacion => ({ titulo, precio, moneda: "ARS", tipoPrecio: "contado", fuente: "mercado-libre", vendedor: "mercado-libre", hayStock: true, fecha: null, estado: "nuevo" });
+  const opc = { objetivo: obj, hoy: "2026-11-16", cotizacionDolar: null };
+
+  it("si el exacto alcanza (3 o más), no amplía", () => {
+    const r = calcularEscalonado([1, 2, 3].map((i) => pub("Consola Ps5 Slim Standard + Astro Bot + Gran Turismo 7", 2000000 + i)), opc);
+    expect(r.nivel.id).toBe(0);
+    expect(r.cantidad).toBe(3);
+  });
+
+  it("con pocos exactos, amplía al mismo modelo y edición con CUALQUIER paquete, y lo dice", () => {
+    const lista = [
+      pub("Consola Ps5 Slim Standard + Astro Bot + Gran Turismo 7", 2099999),
+      pub("Sony PlayStation 5 Slim 1TB Standard color blanco", 1733000),
+      pub("Consola Playstation 5 Slim Disco Edicion Standard 1tb", 1869925),
+      pub("Consola Playstation 5 Slim Disco 1tb Fortnite Bundle", 2100000),
+      pub("Consola Ps5 Slim Digital + Astro Bot + Gran Turismo 7", 1699999),
+    ];
+    const r = calcularEscalonado(lista, opc);
+    expect(r.intentos.map((i) => [i.nivel.id, i.cantidad])).toEqual([[0, 1], [1, 4]]);
+    expect(r.nivel.id).toBe(1);
+    expect(r.cantidad).toBe(4);
+    expect(r.descartadas.map((d) => d.motivo)).toEqual(["otra edición (digital / disco)"]);
+  });
+
+  it("si aun así no alcanza, engloba la consola en sí (cualquier edición)", () => {
+    const lista = [
+      pub("Consola Ps5 Slim Standard + Astro Bot + Gran Turismo 7", 2099999),
+      pub("Consola Ps5 Slim Digital + Astro Bot + Gran Turismo 7", 1699999),
+      pub("Consola Ps5 Slim Digital 825gb", 1955477),
+    ];
+    const r = calcularEscalonado(lista, opc);
+    expect(r.nivel.id).toBe(2);
+    expect(r.cantidad).toBe(3);
+  });
+
+  it("los accesorios y otros modelos NUNCA entran, por más que se amplíe", () => {
+    const lista = [
+      pub("Consola Ps5 Slim Standard + Astro Bot + Gran Turismo 7", 2099999),
+      pub("Joystick Ps5 Dualsense", 90000),
+      pub("Base Vertical Consola PS5 Slim", 79999),
+      pub("Consola PlayStation 5 Pro Digital 2 TB", 2799999),
+      pub("Astro Bot Ps5 Fisico Nuevo", 118800),
+    ];
+    const r = calcularEscalonado(lista, opc);
+    expect(r.nivel.id).toBe(2);
+    expect(r.cantidad).toBe(1);
+    expect(r.medianaGeneral).toBeNull();
+  });
+
+  it("en los escalones ampliados nunca dice 'muy confiable'", () => {
+    const lista = Array.from({ length: 9 }, (_, i) => pub(i % 2 ? "Consola Ps5 Slim Digital 825gb" : "Consola Ps5 Slim Standard 1tb", 1800000 + i));
+    const r = calcularEscalonado(lista, opc);
+    expect(r.nivel.id).toBeGreaterThan(0);
+    expect(r.confianza).not.toBe("muy-confiable");
+  });
+
+  it("publicación que no dice si es digital o con disco: entra con supuesto", () => {
+    const r = calcular([pub("Consola Ps5 Slim + Astro Bot + Gran Turismo 7", 2000000)], opc);
+    expect(r.cantidad).toBe(1);
+    expect(r.usadas[0].avisos.join()).toContain("no dice la edición");
   });
 });

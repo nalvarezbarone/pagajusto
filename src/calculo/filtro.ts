@@ -2,7 +2,7 @@
 // No lee ningún sitio: recibe publicaciones ya leídas y devuelve el número y el motivo de cada descarte.
 
 import { confianza, mediana, semaforo, type Confianza, type Semaforo } from "./calculo";
-import { identificar, mismoProducto, type EstadoTitulo, type Ficha, type GradoUsado } from "../identificador/consolas";
+import { identificar, mismoProducto, type EstadoTitulo, type Ficha, type GradoUsado, type OpcionesComparacion } from "../identificador/consolas";
 
 export type TipoVendedor = "tienda-grande" | "mercado-libre" | "importador" | "informal";
 export type Fuente = "tienda" | "mercado-libre" | "instagram" | "marketplace" | "otra";
@@ -61,6 +61,8 @@ export interface Opciones {
   objetivo: Ficha;
   /** Fecha de hoy (AAAA-MM-DD), para poder probar con cualquier día. */
   hoy: string;
+  /** Qué tan estricta es la comparación (ver `NIVELES`). Por defecto, la más exacta. */
+  opcionesComparacion?: OpcionesComparacion;
   /** Qué estado busca la persona. Por defecto "nuevo". */
   estadoBuscado?: "nuevo" | "usado";
   /** Pesos por dólar (dólar oficial del momento). Null si no se pudo obtener. */
@@ -96,7 +98,7 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
 
     // La que la persona está mirando siempre cuenta, salvo que no se pueda convertir a pesos.
     if (!p.esLaVista) {
-      const mismo = mismoProducto(op.objetivo, identificar(p.titulo));
+      const mismo = mismoProducto(op.objetivo, identificar(p.titulo), op.opcionesComparacion);
       if (!mismo.igual) { descartar(mismo.motivo ?? "otro producto", mismo.detalle); continue; }
       avisos.push(...(mismo.supuestos ?? []));
       const estado = p.estado ?? identificar(p.titulo).estado;
@@ -152,7 +154,7 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
   const med = mediana(todos);
   // Si más de la mitad de los precios usados descansa en un supuesto ("no dice el modelo"), la confianza baja un nivel.
   let bajoPorSupuestos = false;
-  if (usadas.length > 0 && usadas.filter((u) => u.avisos.some((a) => a.startsWith("no dice el modelo"))).length > usadas.length / 2) {
+  if (usadas.length > 0 && usadas.filter((u) => u.avisos.some((a) => a.startsWith("no dice"))).length > usadas.length / 2) {
     bajoPorSupuestos = true;
     nivel = nivel === "muy-confiable" ? "orientativo" : "pocos-datos";
   }
@@ -170,4 +172,44 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
     semaforo: hayNumero && precioVisto !== null ? semaforo(precioVisto, med!) : null,
     precioVisto,
   };
+}
+
+// ---------- Comparación por escalones ("englobar las consolas") ----------
+export interface Nivel {
+  id: 0 | 1 | 2;
+  nombre: string;
+  descripcion: string;
+  opciones: OpcionesComparacion;
+}
+
+export const NIVELES: Nivel[] = [
+  { id: 0, nombre: "exacto", descripcion: "mismo modelo, edición y paquete de juegos", opciones: {} },
+  { id: 1, nombre: "misma consola y edición", descripcion: "misma consola y edición, CUALQUIER paquete de juegos", opciones: { ignorarPaquete: true } },
+  { id: 2, nombre: "la consola en sí", descripcion: "misma consola, cualquier edición y paquete de juegos", opciones: { ignorarPaquete: true, ignorarEdicion: true } },
+];
+
+export const MINIMO_PRECIOS = 3;
+
+export interface ResultadoEscalonado extends Resultado {
+  nivel: Nivel;
+  /** Cuántos precios dio cada escalón probado (para mostrarlo). */
+  intentos: Array<{ nivel: Nivel; cantidad: number }>;
+}
+
+/**
+ * Prueba de lo más exacto a lo más amplio y se queda con el primer escalón que junta suficientes precios.
+ * Cuanto más se amplía, menos confiable: en los escalones ampliados nunca se dice "muy confiable".
+ */
+export function calcularEscalonado(publicaciones: Publicacion[], op: Opciones): ResultadoEscalonado {
+  const intentos: ResultadoEscalonado["intentos"] = [];
+  let ultimo: { r: Resultado; n: Nivel } | null = null;
+  for (const n of NIVELES) {
+    const r = calcular(publicaciones, { ...op, opcionesComparacion: n.opciones });
+    intentos.push({ nivel: n, cantidad: r.cantidad });
+    ultimo = { r, n };
+    if (r.cantidad >= MINIMO_PRECIOS) break;
+  }
+  const { r, n } = ultimo!;
+  const confianzaFinal: Confianza = n.id > 0 && r.confianza === "muy-confiable" ? "orientativo" : r.confianza;
+  return { ...r, confianza: confianzaFinal, nivel: n, intentos };
 }

@@ -91,3 +91,14 @@ Detalle y fuentes en `docs/terminos-de-uso.md`, sección "Precedentes".
 - **Lo que verifiqué:** pruebas automáticas con páginas de ejemplo (137) y una prueba en Chromium real con una página armada por mí. Megatone: una sola consulta a un producto mostró que **no trae JSON-LD de producto**, por eso existe la capa "cercano al título". Frávega me devolvió 403 (no pude mirar su estructura).
 - **Lo que NO pude verificar:** cómo es el HTML real de Instagram, Marketplace, Mercado Libre y Frávega. Los resultados reales los trae la prueba del dueño con 10 publicaciones; lo que falle se corrige regla por regla.
 - Conviene guardar páginas reales como ejemplos para las pruebas automáticas (en el navegador: Ctrl+S → "Página web, completa") en `pruebas/paginas-guardadas/`.
+
+## Decisión del dueño (16/11/2026): "englobar las consolas"
+
+El dueño observó que el filtro estaba "muy condicionado": ocultaba las publicaciones que no aclaran si son digitales o con lectora (8 en el último resumen) y casi 30 por detalles de paquete, y el número salía caro y con pocos datos. Cambios:
+1. **Edición no indicada = supuesto declarado** (igual que "modelo no indicado"): la publicación entra, queda anotada ("no dice la edición, se supone…") y, si más de la mitad de los precios usados descansa en un supuesto, la confianza baja un nivel.
+2. **Comparación por escalones** (`calcularEscalonado`): se prueba de lo más exacto a lo más amplio y se usa el primer escalón con 3 o más precios; la pantalla dice cuál se usó:
+   - Nivel 0 *exacto*: mismo modelo, edición y paquete de juegos.
+   - Nivel 1 *misma consola y edición*: cualquier paquete de juegos.
+   - Nivel 2 *la consola en sí*: misma familia y modelo, cualquier edición y paquete.
+   En los niveles ampliados **nunca** se dice "muy confiable". Accesorios, juegos sueltos y otros modelos no entran en ningún nivel.
+- **Riesgo conocido:** los paquetes con juegos cuestan más que la consola sola; en los niveles 1 y 2 el número queda sesgado hacia arriba. Por eso se muestra el nivel y se baja la confianza. Evaluar ajustar o mostrar el rango.

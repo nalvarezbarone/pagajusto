@@ -69,7 +69,11 @@ describe("mismoProducto", () => {
   it("otro paquete", () => expect(mismoProducto(objetivo, identificar("PS5 Slim Digital + Fortnite")).motivo).toBe("otro paquete de juegos"));
   it("sin paquete ≠ con paquete", () => expect(mismoProducto(objetivo, identificar("PS5 Slim Digital")).igual).toBe(false));
   it("otra edición", () => expect(mismoProducto(objetivo, identificar("PS5 Slim con lector + Astro Bot + GT7")).motivo).toBe("otra edición (digital / disco)"));
-  it("no dice la edición", () => expect(mismoProducto(objetivo, identificar("PS5 Slim + Astro Bot + GT7")).motivo).toContain("digital"));
+  it("no dice la edición: se acepta como supuesto declarado", () => {
+    const r = mismoProducto(objetivo, identificar("PS5 Slim + Astro Bot + GT7"));
+    expect(r.igual).toBe(true);
+    expect(r.supuestos?.join()).toContain("no dice la edición");
+  });
   it("accesorio", () => expect(mismoProducto(objetivo, identificar("Joystick PS5")).igual).toBe(false));
   it("paquete no reconocido", () => expect(mismoProducto(objetivo, identificar("PS5 Slim Digital + Astro Bot + GT7 + Cosa Rara")).motivo).toBe("paquete no reconocido"));
 });
