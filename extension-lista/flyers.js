@@ -1445,6 +1445,7 @@
   var import_tesseract = __toESM(require_src(), 1);
 
   // src/ocr/precios.ts
+  var MARCA_TACHADO = "\u27E6tachado\u27E7";
   var MONTO = String.raw`\d{1,3}(?:[.,]\d{3}){1,3}(?![\d])|\d{1,2}(?:[ \u00a0]\d{3}){2}(?![\d])|\d{1,3}[ \u00a0]\d{3}(?![\d])|\d{2,9}`;
   var SIMBOLO = String.raw`U\$S|USD|US\$|u\$s|us\$|\$`;
   var REGEX_DELANTE = new RegExp(String.raw`(${SIMBOLO})[ \t ]*(${MONTO})(?:[.,]\d{1,2})?`, "gi");
@@ -1456,6 +1457,7 @@
     const vistos = /* @__PURE__ */ new Set();
     const precios = [];
     const tipoSegunContexto = (texto2, indice) => {
+      if (texto2.slice(Math.max(0, indice - MARCA_TACHADO.length - 3), indice).includes(MARCA_TACHADO)) return "tachado";
       const inicio = texto2.lastIndexOf("\n", indice - 1) + 1;
       const fin = texto2.indexOf("\n", indice);
       const linea = texto2.slice(inicio, fin === -1 ? void 0 : fin);
@@ -1610,7 +1612,7 @@
     bmp.close();
     return resultado;
   }
-  var ETIQUETA_TIPO = { base: "otro n\xFAmero", cuota: "cuota", "otra-opcion": "otra opci\xF3n de compra", "sin-impuestos": "sin impuestos" };
+  var ETIQUETA_TIPO = { base: "otro n\xFAmero", cuota: "cuota", "otra-opcion": "otra opci\xF3n de compra", "sin-impuestos": "sin impuestos", tachado: "precio anterior tachado" };
   function etiquetar(l) {
     const ordenados = [...l.precios].sort((a, b) => Number(b === l.base) - Number(a === l.base));
     return ordenados.map((p) => {

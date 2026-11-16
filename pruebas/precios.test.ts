@@ -76,4 +76,9 @@ describe("leerPrecios", () => {
   it("'$950 000 510' (texto pegado) no se convierte en 950 millones", () => {
     expect(leerPrecios("$950 000 510").precios.map((p) => p.valor)).not.toContain(950000510);
   });
+  it("precio tachado (marcado por el lector) no es base", () => {
+    const r = leerPrecios("$1 000 000 ⟦tachado⟧ $1 200 000");
+    expect(r.base?.valor).toBe(1000000);
+    expect(r.precios.find((p) => p.valor === 1200000)?.tipo).toBe("tachado");
+  });
 });

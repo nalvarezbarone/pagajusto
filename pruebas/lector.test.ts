@@ -153,3 +153,43 @@ describe("Marketplace: el título es el encabezado más cercano antes del precio
     expect(leerPagina(d, "https://www.facebook.com/marketplace/item/4/", AHORA).titulo).toBe("Xbox Series X");
   });
 });
+
+describe("Marketplace real (según captura del dueño, 16/11/2026)", () => {
+  // Estructura reproducida del texto visible; los nombres de elementos son SUPUESTOS (el diagnóstico real todavía no llegó).
+  const html = `<body>
+    <div role="banner"><h1>Notificaciones</h1></div>
+    <div role="dialog"><div><h2>Publicidad</h2></div>
+      <div><h1>Ps5</h1><div><span>$1 000 000</span> <s>$1 200 000</s> · Disponible</div><div>Publicado en Claypole, BA</div></div>
+      <h2>Detalles</h2><div><span>Estado</span><span>Usado - Como nuevo</span></div>
+      <div>Ps5 slim</div><div>Dos joystick ...</div><div>Ver más</div>
+      <h2>Publicidad</h2><div>TikTok For Business</div><h2>Información del vendedor</h2><div>Javier Corvalan</div></div>
+  </body>`;
+  const l = () => leerPagina(pagina(html), "https://www.facebook.com/marketplace/item/1563386082497548/", AHORA);
+  it("título corto 'Ps5'", () => expect(l().titulo).toBe("Ps5"));
+  it("precio actual, no el tachado", () => {
+    expect(l().precio).toMatchObject({ valor: 1000000, moneda: "ARS" });
+    expect(l().avisos.join()).toContain("tachado");
+  });
+  it("estado y grado", () => {
+    expect(l().estado?.valor).toBe("usado");
+    expect(l().grado).toBe("como-nuevo");
+  });
+  it("descripción para reconocer el modelo", () => expect(l().descripcion).toContain("Ps5 slim"));
+  it("sin fecha: avisa que Marketplace no la muestra", () => {
+    expect(l().fecha).toBeNull();
+    expect(l().avisos.join()).toContain("Marketplace no muestra la fecha");
+  });
+});
+
+describe("título que NO es un encabezado (caso real: salía 'Publicidad')", () => {
+  it("usa la línea de texto justo arriba del precio", () => {
+    const d = pagina(`<head><title>Publicidad</title></head><body><div role="dialog"><div>Publicidad</div><div><span>Ps5 slim 2 joystick</span></div><div><span>$1 280 000</span></div><div>Estado</div><div>Usado - Buen estado</div></div></body>`);
+    const l = leerPagina(d, "https://www.facebook.com/marketplace/item/1096926202964848/", AHORA);
+    expect(l.titulo).toBe("Ps5 slim 2 joystick");
+    expect(l.precio?.valor).toBe(1280000);
+  });
+  it("nunca devuelve 'Publicidad' como título, ni siquiera desde document.title", () => {
+    const d = pagina(`<head><title>Publicidad</title></head><body><div role="dialog"><div>Publicidad</div><div>$ 900.000</div></div></body>`);
+    expect(leerPagina(d, "https://www.facebook.com/marketplace/item/5/", AHORA).titulo).not.toBe("Publicidad");
+  });
+});

@@ -145,10 +145,11 @@ document.getElementById("abrir-flyers")!.addEventListener("click", () => { void 
 document.getElementById("abrir-titulos")!.addEventListener("click", () => { void chrome.tabs.create({ url: chrome.runtime.getURL("titulos.html") }); });
 
 // ---------- Lector de página (Hito 4) ----------
-/** La fecha solo se exige en Instagram y Marketplace (regla de 30 días). Mercado Libre y las tiendas no muestran fecha. */
-const requiereFecha = (sitio: string) => sitio === "instagram" || sitio === "marketplace";
-const camposRequeridos = (sitio: string): Array<"titulo" | "precio" | "estado" | "fecha"> =>
-  requiereFecha(sitio) ? ["titulo", "precio", "estado", "fecha"] : ["titulo", "precio", "estado"];
+/** La fecha solo se exige en Instagram. Mercado Libre, Marketplace y las tiendas no muestran fecha de publicación. */
+const requiereFecha = (sitio: string) => sitio === "instagram";
+/** Marketplace: la fecha solo se exige si la página la mostró (algunas publicaciones no la traen). */
+const camposRequeridos = (sitio: string, l?: Lectura): Array<"titulo" | "precio" | "estado" | "fecha"> =>
+  requiereFecha(sitio) || (sitio === "marketplace" && !!l?.fecha) ? ["titulo", "precio", "estado", "fecha"] : ["titulo", "precio", "estado"];
 type Marca = "ok" | "mal" | null;
 interface FilaRegistro { n: number; sitio: string; url: string; lectura: Lectura; marcas: Record<"titulo" | "precio" | "estado" | "fecha", Marca> }
 const CLAVE_REGISTRO = "h4:registro"; // prefijo distinto para que "Borrar caché" no lo borre
@@ -181,7 +182,8 @@ function dibujarLectura(fila: FilaRegistro): void {
       <span class="v ${c ? "" : "vacio"}">${c ? esc(c.v) + (c.sub ? `<small>${esc(c.sub)}</small>` : "") : "No se leyó"}</span>
       <span class="marcas"><button class="ok ${m === "ok" ? "on" : ""}" data-m="ok" type="button">✔</button> <button class="mal ${m === "mal" ? "on" : ""}" data-m="mal" type="button">✘</button></span></div>`;
   }).join("");
-  const extra = [l.sinStock ? "Detecté: agotado" : "", l.vendida ? "Detecté: vendida" : "", ...l.avisos].filter(Boolean);
+  const GRADO = { "como-nuevo": "Como nuevo", "buen-estado": "Buen estado", "con-detalles": "Con detalles" } as const;
+  const extra = [l.grado ? `Grado del usado: ${GRADO[l.grado]}` : "", l.descripcion ? `Descripción: ${l.descripcion}` : "", l.sinStock ? "Detecté: agotado" : "", l.vendida ? "Detecté: vendida" : "", ...l.avisos].filter(Boolean);
   const el = document.getElementById("lectura")!;
   el.innerHTML = `<p class="ayuda"><b>Leí esto</b> (${esc(l.sitio)}) — marcá ✔ si está bien o ✘ si está mal:</p>${filas}${extra.length ? `<p class="avisos-l">${extra.map(esc).join("<br>")}</p>` : ""}`;
   el.querySelectorAll<HTMLButtonElement>(".marcas button").forEach((b) =>
@@ -195,9 +197,9 @@ function dibujarLectura(fila: FilaRegistro): void {
 function dibujarRegistro(): void {
   const el = document.getElementById("registro")!;
   if (!registro.length) { el.innerHTML = ""; return; }
-  const completa = registro.filter((r) => camposRequeridos(r.sitio).every((k) => r.marcas[k] !== null));
-  const bien = completa.filter((r) => camposRequeridos(r.sitio).every((k) => r.marcas[k] === "ok")).length;
-  el.innerHTML = `<p class="ayuda"><b>Registro:</b> ${registro.length} páginas leídas · ${completa.length} marcadas · <b>${bien} con todos los campos que corresponden bien</b> (criterio: 7 de 10; la fecha solo cuenta en Instagram y Marketplace)</p>
+  const completa = registro.filter((r) => camposRequeridos(r.sitio, r.lectura).every((k) => r.marcas[k] !== null));
+  const bien = completa.filter((r) => camposRequeridos(r.sitio, r.lectura).every((k) => r.marcas[k] === "ok")).length;
+  el.innerHTML = `<p class="ayuda"><b>Registro:</b> ${registro.length} páginas leídas · ${completa.length} marcadas · <b>${bien} con todos los campos que corresponden bien</b> (criterio: 7 de 10; la fecha cuenta en Instagram y en las publicaciones de Marketplace que la muestran)</p>
     <div class="fila-c"><button id="copiar-registro" type="button">Copiar resultados</button><button id="borrar-registro" type="button">Borrar registro</button></div>`;
   document.getElementById("copiar-registro")!.addEventListener("click", async () => {
     const t = ["N°\tSitio\tURL\tTítulo\tPrecio\tEstado\tFecha\tMarca título\tMarca precio\tMarca estado\tMarca fecha\tAvisos",

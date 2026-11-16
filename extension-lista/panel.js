@@ -591,8 +591,8 @@
   document.getElementById("abrir-titulos").addEventListener("click", () => {
     void chrome.tabs.create({ url: chrome.runtime.getURL("titulos.html") });
   });
-  var requiereFecha = (sitio) => sitio === "instagram" || sitio === "marketplace";
-  var camposRequeridos = (sitio) => requiereFecha(sitio) ? ["titulo", "precio", "estado", "fecha"] : ["titulo", "precio", "estado"];
+  var requiereFecha = (sitio) => sitio === "instagram";
+  var camposRequeridos = (sitio, l) => requiereFecha(sitio) || sitio === "marketplace" && !!l?.fecha ? ["titulo", "precio", "estado", "fecha"] : ["titulo", "precio", "estado"];
   var CLAVE_REGISTRO = "h4:registro";
   var registro = [];
   async function cargarRegistro() {
@@ -620,7 +620,8 @@
       <span class="v ${c ? "" : "vacio"}">${c ? esc(c.v) + (c.sub ? `<small>${esc(c.sub)}</small>` : "") : "No se ley\xF3"}</span>
       <span class="marcas"><button class="ok ${m === "ok" ? "on" : ""}" data-m="ok" type="button">\u2714</button> <button class="mal ${m === "mal" ? "on" : ""}" data-m="mal" type="button">\u2718</button></span></div>`;
     }).join("");
-    const extra = [l.sinStock ? "Detect\xE9: agotado" : "", l.vendida ? "Detect\xE9: vendida" : "", ...l.avisos].filter(Boolean);
+    const GRADO = { "como-nuevo": "Como nuevo", "buen-estado": "Buen estado", "con-detalles": "Con detalles" };
+    const extra = [l.grado ? `Grado del usado: ${GRADO[l.grado]}` : "", l.descripcion ? `Descripci\xF3n: ${l.descripcion}` : "", l.sinStock ? "Detect\xE9: agotado" : "", l.vendida ? "Detect\xE9: vendida" : "", ...l.avisos].filter(Boolean);
     const el = document.getElementById("lectura");
     el.innerHTML = `<p class="ayuda"><b>Le\xED esto</b> (${esc(l.sitio)}) \u2014 marc\xE1 \u2714 si est\xE1 bien o \u2718 si est\xE1 mal:</p>${filas}${extra.length ? `<p class="avisos-l">${extra.map(esc).join("<br>")}</p>` : ""}`;
     el.querySelectorAll(".marcas button").forEach((b) => b.addEventListener("click", () => {
@@ -637,9 +638,9 @@
       el.innerHTML = "";
       return;
     }
-    const completa = registro.filter((r) => camposRequeridos(r.sitio).every((k) => r.marcas[k] !== null));
-    const bien = completa.filter((r) => camposRequeridos(r.sitio).every((k) => r.marcas[k] === "ok")).length;
-    el.innerHTML = `<p class="ayuda"><b>Registro:</b> ${registro.length} p\xE1ginas le\xEDdas \xB7 ${completa.length} marcadas \xB7 <b>${bien} con todos los campos que corresponden bien</b> (criterio: 7 de 10; la fecha solo cuenta en Instagram y Marketplace)</p>
+    const completa = registro.filter((r) => camposRequeridos(r.sitio, r.lectura).every((k) => r.marcas[k] !== null));
+    const bien = completa.filter((r) => camposRequeridos(r.sitio, r.lectura).every((k) => r.marcas[k] === "ok")).length;
+    el.innerHTML = `<p class="ayuda"><b>Registro:</b> ${registro.length} p\xE1ginas le\xEDdas \xB7 ${completa.length} marcadas \xB7 <b>${bien} con todos los campos que corresponden bien</b> (criterio: 7 de 10; la fecha cuenta en Instagram y en las publicaciones de Marketplace que la muestran)</p>
     <div class="fila-c"><button id="copiar-registro" type="button">Copiar resultados</button><button id="borrar-registro" type="button">Borrar registro</button></div>`;
     document.getElementById("copiar-registro").addEventListener("click", async () => {
       const t = [

@@ -1,6 +1,7 @@
 "use strict";
 (() => {
   // src/ocr/precios.ts
+  var MARCA_TACHADO = "\u27E6tachado\u27E7";
   var MONTO = String.raw`\d{1,3}(?:[.,]\d{3}){1,3}(?![\d])|\d{1,2}(?:[ \u00a0]\d{3}){2}(?![\d])|\d{1,3}[ \u00a0]\d{3}(?![\d])|\d{2,9}`;
   var SIMBOLO = String.raw`U\$S|USD|US\$|u\$s|us\$|\$`;
   var REGEX_DELANTE = new RegExp(String.raw`(${SIMBOLO})[ \t ]*(${MONTO})(?:[.,]\d{1,2})?`, "gi");
@@ -12,6 +13,7 @@
     const vistos = /* @__PURE__ */ new Set();
     const precios = [];
     const tipoSegunContexto = (texto2, indice) => {
+      if (texto2.slice(Math.max(0, indice - MARCA_TACHADO.length - 3), indice).includes(MARCA_TACHADO)) return "tachado";
       const inicio = texto2.lastIndexOf("\n", indice - 1) + 1;
       const fin = texto2.indexOf("\n", indice);
       const linea = texto2.slice(inicio, fin === -1 ? void 0 : fin);
@@ -221,6 +223,16 @@
   }
   var EN_LINEA = /* @__PURE__ */ new Set(["A", "B", "I", "U", "EM", "STRONG", "SPAN", "SMALL", "SUP", "SUB", "MARK", "ABBR", "LABEL", "FONT"]);
   var IGNORAR = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "HEAD"]);
+  function estaTachado(el, doc) {
+    const tag = el.tagName.toUpperCase();
+    if (tag === "S" || tag === "DEL" || tag === "STRIKE") return true;
+    try {
+      const estilo = doc.defaultView?.getComputedStyle(el);
+      return !!estilo && (estilo.textDecorationLine ?? estilo.textDecoration ?? "").includes("line-through");
+    } catch {
+      return false;
+    }
+  }
   function textoPlano(desde, doc, max, raiz0) {
     const salida = [];
     let largo = 0;
@@ -251,6 +263,7 @@
         if (IGNORAR.has(el.tagName.toUpperCase())) continue;
         const bloque = !EN_LINEA.has(el.tagName.toUpperCase());
         if (bloque) salida.push("\n");
+        if (estaTachado(el, doc)) salida.push(` ${MARCA_TACHADO} `);
         activo = caminar(el, true) || activo;
         if (bloque) salida.push("\n");
       }
@@ -293,7 +306,7 @@
     if (sitio === "marketplace" || sitio === "instagram") {
       const validos = Array.from(raiz.querySelectorAll('h1, h2, h3, [role="heading"]')).filter((e) => {
         const t = (e.textContent ?? "").trim();
-        return t.length >= 6 && !ENCABEZADOS_GENERICOS.test(t);
+        return t.length >= 2 && !ENCABEZADOS_GENERICOS.test(t);
       });
       const precio = nodoConPrecio(raiz);
       if (precio) {
@@ -306,6 +319,15 @@
       return validos[0] ?? null;
     }
     return doc.querySelector("h1");
+  }
+  function tituloPorTexto(doc, raiz) {
+    const lineas = textoPlano(null, doc, 6e3, raiz).split("\n").map((l) => l.trim());
+    const i = lineas.findIndex((l) => l.length < 80 && leerPrecios(l).base);
+    for (let j = i - 1; j >= 0 && i > 0; j--) {
+      const l = lineas[j];
+      if (l.length >= 2 && l.length <= 150 && !ENCABEZADOS_GENERICOS.test(l)) return l;
+    }
+    return null;
   }
   function limpiarTitulo(t) {
     return t.replace(/\s*[-–|]\s*Precio\s+(?:U\$S|USD|\$)\s*[\d.,]+.*$/i, "").replace(/\s*\|\s*[^|]{2,30}$/i, "").trim();
@@ -321,7 +343,8 @@
     const producto = nodos.find((n) => esTipo(n, "Product")) ?? null;
     const oferta = ofertaDe(producto);
     const meta = (nombre) => doc.querySelector(`meta[property="${nombre}"], meta[name="${nombre}"], meta[itemprop="${nombre}"]`)?.getAttribute("content") ?? null;
-    const tituloCrudo = typeof producto?.name === "string" && producto.name.trim() || (esAplicacion ? tituloEl?.textContent?.trim() : null) || meta("og:title") || tituloEl?.textContent?.trim() || doc.title?.trim() || null;
+    const noGenerico = (t) => t && !ENCABEZADOS_GENERICOS.test(t.trim()) ? t.trim() : null;
+    const tituloCrudo = typeof producto?.name === "string" && producto.name.trim() || (esAplicacion ? noGenerico(tituloEl?.textContent) || tituloPorTexto(doc, raiz) : null) || noGenerico(meta("og:title")) || noGenerico(tituloEl?.textContent) || noGenerico(doc.title) || null;
     const titulo = tituloCrudo ? limpiarTitulo(tituloCrudo) : null;
     let precio = null;
     const monedaDe = (c) => MONEDAS[String(c ?? "ARS").toUpperCase()] ?? "ARS";
@@ -359,6 +382,13 @@
       const m = texto.match(/(?:Condici\S{1,3}n|Estado)\s*[:\n]?\s*(Nuevo|Usado|Reacondicionado)/i);
       if (m) estado = { valor: m[1].toLowerCase(), origen: "texto de la p\xE1gina" };
     }
+    let grado = null;
+    const mg = texto.match(/(?:Condici\S{1,3}n|Estado)\s*[:\n]?\s*Usado\s*[-–:]\s*(Como nuevo|Buen estado|Aceptable|Con detalles)/i);
+    if (mg) {
+      const g = mg[1].toLowerCase();
+      grado = g === "como nuevo" ? "como-nuevo" : g === "con detalles" ? "con-detalles" : "buen-estado";
+      if (g === "aceptable") avisos.push('grado "Aceptable" tomado como "buen estado" (supuesto)');
+    }
     if (!estado && titulo) {
       const e = identificar(titulo).estado;
       if (e) estado = { valor: e, origen: "t\xEDtulo" };
@@ -367,6 +397,13 @@
       estado = { valor: "nuevo", origen: "supuesto: tienda o comparador de productos nuevos" };
       avisos.push("estado supuesto (tienda/comparador): no figuraba en la p\xE1gina");
     }
+    let descripcion = null;
+    if (esAplicacion && mg) {
+      const resto = texto.slice((mg.index ?? 0) + mg[0].length);
+      const corte = resto.search(/Ver m[aá]s|Publicidad|Informaci[oó]n del vendedor|La ubicaci[oó]n es aproximada/i);
+      const d = (corte === -1 ? resto.slice(0, 300) : resto.slice(0, corte)).replace(/\s+/g, " ").trim();
+      if (d.length >= 3) descripcion = d.slice(0, 300);
+    }
     let fecha = null;
     const iso = producto?.datePublished ?? (esAplicacion ? null : meta("article:published_time")) ?? raiz.querySelector("time[datetime]")?.getAttribute("datetime");
     if (iso && !Number.isNaN(Date.parse(iso))) fecha = { iso: iso.slice(0, 10), aproximada: false, origen: "dato de la p\xE1gina" };
@@ -374,12 +411,14 @@
       const r = fechaRelativa(texto, ahora);
       if (r) fecha = { ...r, origen: "texto relativo" };
     }
-    if (!fecha && (sitio === "instagram" || sitio === "marketplace")) avisos.push("no se pudo leer la fecha (en redes se exige menos de 30 d\xEDas)");
+    if (!fecha && sitio === "instagram") avisos.push("no se pudo leer la fecha (en Instagram se exige menos de 30 d\xEDas)");
+    if (!fecha && sitio === "marketplace") avisos.push("Marketplace no muestra la fecha de publicaci\xF3n: no se puede aplicar el l\xEDmite de 30 d\xEDas");
+    if (texto.includes(MARCA_TACHADO)) avisos.push("hab\xEDa un precio tachado (precio anterior): se ignor\xF3");
     const disp = String(oferta?.availability ?? "").toLowerCase();
     const cerca = (textoDespuesDelTitulo(doc, tituloEl, raiz, 800) ?? texto.slice(0, 800)).toLowerCase();
     const sinStock = /outofstock|soldout|discontinued/.test(disp) || /\bagotado\b|sin stock|no disponible para tu ubicaci/.test(cerca);
     const vendida = /\bvendid[oa]\b|ya no est[aá] disponible/.test(cerca);
-    return { sitio, url, titulo, precio, estado, fecha, sinStock, vendida, avisos };
+    return { sitio, url, titulo, precio, estado, fecha, grado, descripcion, sinStock, vendida, avisos };
   }
 
   // src/lector/diagnostico.ts

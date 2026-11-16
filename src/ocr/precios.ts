@@ -1,7 +1,10 @@
 // Busca precios dentro del texto que devolvió el OCR. Sin dependencias del navegador.
 
 /** Qué clase de número es: el precio que importa ("base") u otro número cercano que no hay que confundir. */
-export type TipoPrecio = "base" | "cuota" | "otra-opcion" | "sin-impuestos";
+export type TipoPrecio = "base" | "cuota" | "otra-opcion" | "sin-impuestos" | "tachado";
+
+/** Marca que el lector de páginas pone antes de un texto tachado (precio anterior). */
+export const MARCA_TACHADO = "⟦tachado⟧";
 
 export interface PrecioDetectado {
   tipo: TipoPrecio;
@@ -40,6 +43,7 @@ export function leerPrecios(texto: string): ResultadoLectura {
 
   // Mira la línea del precio y la anterior (a veces la etiqueta está arriba: "Otra opción de compra" / "$ 1.795.999").
   const tipoSegunContexto = (texto: string, indice: number): TipoPrecio => {
+    if (texto.slice(Math.max(0, indice - MARCA_TACHADO.length - 3), indice).includes(MARCA_TACHADO)) return "tachado";
     const inicio = texto.lastIndexOf("\n", indice - 1) + 1;
     const fin = texto.indexOf("\n", indice);
     const linea = texto.slice(inicio, fin === -1 ? undefined : fin);

@@ -1,8 +1,8 @@
 // Lector de la página que la persona tiene abierta. Corre SOLO cuando aprieta el botón.
 // Capas, de la más confiable a la menos: datos estructurados (JSON-LD) → metadatos → precio cercano al título → texto.
 
-import { leerPrecios } from "../ocr/precios";
-import { identificar, type EstadoTitulo } from "../identificador/consolas";
+import { leerPrecios, MARCA_TACHADO } from "../ocr/precios";
+import { identificar, type EstadoTitulo, type GradoUsado } from "../identificador/consolas";
 
 export type Sitio = "instagram" | "marketplace" | "mercado-libre" | "fravega" | "megatone" | "otro";
 export type OrigenPrecio = "json-ld" | "meta" | "cerca-del-titulo" | "texto";
@@ -15,6 +15,10 @@ export interface Lectura {
   estado: { valor: EstadoTitulo; origen: string } | null;
   /** Fecha de la publicación (AAAA-MM-DD). `aproximada` si salió de un "hace 3 semanas". */
   fecha: { iso: string; aproximada: boolean; origen: string } | null;
+  /** Grado del usado si la página lo dice (ej: "Usado - Como nuevo"). */
+  grado: GradoUsado | null;
+  /** Texto de la descripción del vendedor (Marketplace), útil para reconocer el modelo cuando el título es corto ("Ps5"). */
+  descripcion: string | null;
   sinStock: boolean;
   vendida: boolean;
   avisos: string[];
@@ -88,6 +92,15 @@ function dia(base: Date, delta: number): string {
 const EN_LINEA = new Set(["A", "B", "I", "U", "EM", "STRONG", "SPAN", "SMALL", "SUP", "SUB", "MARK", "ABBR", "LABEL", "FONT"]);
 const IGNORAR = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "HEAD"]);
 
+function estaTachado(el: Element, doc: Document): boolean {
+  const tag = el.tagName.toUpperCase();
+  if (tag === "S" || tag === "DEL" || tag === "STRIKE") return true;
+  try {
+    const estilo = doc.defaultView?.getComputedStyle(el);
+    return !!estilo && (estilo.textDecorationLine ?? estilo.textDecoration ?? "").includes("line-through");
+  } catch { return false; }
+}
+
 /** Texto con un salto de línea por cada bloque (como lo vería una persona). Funciona igual en el navegador y en las pruebas. */
 function textoPlano(desde: Node | null, doc: Document, max: number, raiz0?: Element): string {
   const salida: string[] = [];
@@ -108,6 +121,7 @@ function textoPlano(desde: Node | null, doc: Document, max: number, raiz0?: Elem
       if (IGNORAR.has(el.tagName.toUpperCase())) continue;
       const bloque = !EN_LINEA.has(el.tagName.toUpperCase());
       if (bloque) salida.push("\n");
+      if (estaTachado(el, doc)) salida.push(` ${MARCA_TACHADO} `);
       activo = caminar(el, true) || activo;
       if (bloque) salida.push("\n");
     }
@@ -160,7 +174,7 @@ function elementoTitulo(doc: Document, sitio: Sitio, raiz: Element): Element | n
   if (sitio === "marketplace" || sitio === "instagram") {
     const validos = Array.from(raiz.querySelectorAll('h1, h2, h3, [role="heading"]')).filter((e) => {
       const t = (e.textContent ?? "").trim();
-      return t.length >= 6 && !ENCABEZADOS_GENERICOS.test(t);
+      return t.length >= 2 && !ENCABEZADOS_GENERICOS.test(t);
     });
     // El título de una publicación está justo ANTES del precio: se elige el encabezado más cercano que lo precede.
     const precio = nodoConPrecio(raiz);
@@ -171,6 +185,17 @@ function elementoTitulo(doc: Document, sitio: Sitio, raiz: Element): Element | n
     return validos[0] ?? null;
   }
   return doc.querySelector("h1");
+}
+
+/** Respaldo: la línea de texto justo arriba del precio (en Marketplace el título suele ser texto común, no un encabezado). */
+function tituloPorTexto(doc: Document, raiz: Element): string | null {
+  const lineas = textoPlano(null, doc, 6000, raiz).split("\n").map((l) => l.trim());
+  const i = lineas.findIndex((l) => l.length < 80 && leerPrecios(l).base);
+  for (let j = i - 1; j >= 0 && i > 0; j--) {
+    const l = lineas[j];
+    if (l.length >= 2 && l.length <= 150 && !ENCABEZADOS_GENERICOS.test(l)) return l;
+  }
+  return null;
 }
 
 /** Saca de un título sobrante: "... | HardGamers", "... - Precio $1.349.000 en Liontech Gaming". */
@@ -198,12 +223,13 @@ export function leerPagina(doc: Document, url: string, ahora: Date = new Date())
   const meta = (nombre: string) =>
     doc.querySelector(`meta[property="${nombre}"], meta[name="${nombre}"], meta[itemprop="${nombre}"]`)?.getAttribute("content") ?? null;
   // En Marketplace/Instagram la página es una aplicación: og:title puede ser de la pantalla anterior, así que primero el título que se ve.
+  const noGenerico = (t: string | null | undefined) => (t && !ENCABEZADOS_GENERICOS.test(t.trim()) ? t.trim() : null);
   const tituloCrudo =
     (typeof producto?.name === "string" && producto.name.trim()) ||
-    (esAplicacion ? tituloEl?.textContent?.trim() : null) ||
-    meta("og:title") ||
-    tituloEl?.textContent?.trim() ||
-    doc.title?.trim() ||
+    (esAplicacion ? noGenerico(tituloEl?.textContent) || tituloPorTexto(doc, raiz) : null) ||
+    noGenerico(meta("og:title")) ||
+    noGenerico(tituloEl?.textContent) ||
+    noGenerico(doc.title) ||
     null;
   const titulo = tituloCrudo ? limpiarTitulo(tituloCrudo) : null;
 
@@ -246,6 +272,14 @@ export function leerPagina(doc: Document, url: string, ahora: Date = new Date())
     const m = texto.match(/(?:Condici\S{1,3}n|Estado)\s*[:\n]?\s*(Nuevo|Usado|Reacondicionado)/i);
     if (m) estado = { valor: m[1].toLowerCase() as EstadoTitulo, origen: "texto de la página" };
   }
+  // Grado: "Usado - Como nuevo" / "Usado - Buen estado" / "Usado - Aceptable" (Marketplace)
+  let grado: GradoUsado | null = null;
+  const mg = texto.match(/(?:Condici\S{1,3}n|Estado)\s*[:\n]?\s*Usado\s*[-–:]\s*(Como nuevo|Buen estado|Aceptable|Con detalles)/i);
+  if (mg) {
+    const g = mg[1].toLowerCase();
+    grado = g === "como nuevo" ? "como-nuevo" : g === "con detalles" ? "con-detalles" : "buen-estado";
+    if (g === "aceptable") avisos.push('grado "Aceptable" tomado como "buen estado" (supuesto)');
+  }
   if (!estado && titulo) {
     const e = identificar(titulo).estado;
     if (e) estado = { valor: e, origen: "título" };
@@ -253,6 +287,15 @@ export function leerPagina(doc: Document, url: string, ahora: Date = new Date())
   if (!estado && (sitio === "fravega" || sitio === "megatone" || SITIOS_DE_PRODUCTO_NUEVO.test(url))) {
     estado = { valor: "nuevo", origen: "supuesto: tienda o comparador de productos nuevos" };
     avisos.push("estado supuesto (tienda/comparador): no figuraba en la página");
+  }
+
+  // --- Descripción (Marketplace): lo que viene después del estado, hasta "Ver más" u otra sección
+  let descripcion: string | null = null;
+  if (esAplicacion && mg) {
+    const resto = texto.slice((mg.index ?? 0) + mg[0].length);
+    const corte = resto.search(/Ver m[aá]s|Publicidad|Informaci[oó]n del vendedor|La ubicaci[oó]n es aproximada/i);
+    const d = (corte === -1 ? resto.slice(0, 300) : resto.slice(0, corte)).replace(/\s+/g, " ").trim();
+    if (d.length >= 3) descripcion = d.slice(0, 300);
   }
 
   // --- Fecha
@@ -263,7 +306,9 @@ export function leerPagina(doc: Document, url: string, ahora: Date = new Date())
     const r = fechaRelativa(texto, ahora);
     if (r) fecha = { ...r, origen: "texto relativo" };
   }
-  if (!fecha && (sitio === "instagram" || sitio === "marketplace")) avisos.push("no se pudo leer la fecha (en redes se exige menos de 30 días)");
+  if (!fecha && sitio === "instagram") avisos.push("no se pudo leer la fecha (en Instagram se exige menos de 30 días)");
+  if (!fecha && sitio === "marketplace") avisos.push("Marketplace no muestra la fecha de publicación: no se puede aplicar el límite de 30 días");
+  if (texto.includes(MARCA_TACHADO)) avisos.push("había un precio tachado (precio anterior): se ignoró");
 
   // --- Stock / vendida
   const disp = String(oferta?.availability ?? "").toLowerCase();
@@ -271,5 +316,5 @@ export function leerPagina(doc: Document, url: string, ahora: Date = new Date())
   const sinStock = /outofstock|soldout|discontinued/.test(disp) || /\bagotado\b|sin stock|no disponible para tu ubicaci/.test(cerca);
   const vendida = /\bvendid[oa]\b|ya no est[aá] disponible/.test(cerca);
 
-  return { sitio, url, titulo, precio, estado, fecha, sinStock, vendida, avisos };
+  return { sitio, url, titulo, precio, estado, fecha, grado, descripcion, sinStock, vendida, avisos };
 }
