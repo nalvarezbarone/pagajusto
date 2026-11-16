@@ -435,7 +435,7 @@
   function diagnosticar(doc, url) {
     const L = [];
     const u = new URL(url);
-    L.push(`# DIAGN\xD3STICO ${u.hostname}${u.pathname.slice(0, 50)}`);
+    L.push(`# DIAGN\xD3STICO ${u.hostname}${u.pathname.slice(0, 50)} (versi\xF3n ${true ? "2026-11-16 18:38 UTC \xB7 8a956a2" : "pruebas"})`);
     L.push(`document.title: ${corto(doc.title, 120)}`);
     doc.querySelectorAll('meta[property^="og:"], meta[property^="product:"], meta[name="description"]').forEach((m) => L.push(`meta ${m.getAttribute("property") ?? m.getAttribute("name")}: ${corto(m.getAttribute("content"), 100)}`));
     L.push(`JSON-LD: ${doc.querySelectorAll('script[type="application/ld+json"]').length} bloques`);

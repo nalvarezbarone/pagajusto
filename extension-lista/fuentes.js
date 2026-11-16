@@ -566,7 +566,8 @@
   }
   var esperar = (ms) => new Promise((r) => setTimeout(r, ms));
   async function htmlPorPestana(url) {
-    const ventana = await chrome.windows.create({ url, type: "popup", focused: false, width: 1100, height: 800 });
+    const origen = await chrome.windows.getCurrent().catch(() => void 0);
+    const ventana = await chrome.windows.create({ url, type: "popup", focused: true, width: 1100, height: 800 });
     const tabId = ventana.tabs?.[0]?.id;
     if (tabId === void 0 || ventana.id === void 0) throw new Error("no pude abrir la ventana de consulta");
     try {
@@ -590,6 +591,7 @@
       }
     } finally {
       void chrome.windows.remove(ventana.id).catch(() => void 0);
+      if (origen?.id !== void 0) void chrome.windows.update(origen.id, { focused: true }).catch(() => void 0);
     }
   }
   async function consultarFuente(f, consulta, modo) {
@@ -802,7 +804,7 @@
   function diagnosticarResultados(html, consulta, urlPedida, urlFinal) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const L = [];
-    L.push(`# DIAGN\xD3STICO DE FUENTE`);
+    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 18:38 UTC \xB7 8a956a2" : "pruebas"})`);
     L.push(`pedida: ${urlPedida}`);
     if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
     L.push(`tama\xF1o: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);
@@ -904,6 +906,7 @@
     return d.innerHTML;
   };
   var cache = crearCache(almacenChrome);
+  $("version").textContent = "2026-11-16 18:38 UTC \xB7 8a956a2";
   var cont = $("fuentes");
   for (const f of FUENTES) {
     const l = document.createElement("label");
