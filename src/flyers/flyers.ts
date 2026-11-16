@@ -16,6 +16,7 @@ const filas: Fila[] = [];
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let motor: Promise<Worker> | null = null;
+let ready = false;
 function obtenerMotor(): Promise<Worker> {
   if (!motor) {
     // Todo se carga desde archivos de la propia extensión (Manifest V3 no permite bajar código de internet).
@@ -25,7 +26,15 @@ function obtenerMotor(): Promise<Worker> {
       langPath: chrome.runtime.getURL("ocr/"),
       workerBlobURL: false,
       gzip: true,
+      logger: (m) => {
+        if (!ready) $("estado-motor").textContent = `Cargando el lector… ${m.status} ${m.progress ? Math.round(m.progress * 100) + "%" : ""}`;
+      },
+      errorHandler: (e) => {
+        $("estado-motor").textContent = "Error del lector: " + String(e);
+        console.error(e);
+      },
     }).then((w) => {
+      ready = true;
       $("estado-motor").textContent = "Lector listo. Podés arrastrar imágenes.";
       return w;
     });
