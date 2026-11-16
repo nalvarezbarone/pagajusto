@@ -127,7 +127,7 @@
       return ficha;
     }
     if (posFamilia > 0) {
-      const permitidas = /^(?:consolas?|console|fisic[ao]|digital|disco|lectora?|slim|pro|standard|edicion|edition|blanc[ao]|negr[ao]|\d+(?:gb|tb)|4k|sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
+      const permitidas = /^(?:consolas?|console|fisic[ao]|digital|disco|lectora?|slim|pro|standard|edicion|edition|blanc[ao]|negr[ao]|\d+(?:gb|tb)|4k|sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|paquete|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
       const sobrantes = t.slice(0, posFamilia).replace(/consolas? de (?:video)?juegos/g, "consola").split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
       if (sobrantes.length > 0) {
         ficha.excluidoPor = "videojuego o accesorio (el t\xEDtulo empieza con otro nombre antes de la consola)";
@@ -474,7 +474,7 @@
   function diagnosticar(doc, url) {
     const L = [];
     const u = new URL(url);
-    L.push(`# DIAGN\xD3STICO ${u.hostname}${u.pathname.slice(0, 50)} (versi\xF3n ${true ? "2026-11-16 22:15 UTC \xB7 2513c01" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO ${u.hostname}${u.pathname.slice(0, 50)} (versi\xF3n ${true ? "2026-11-16 22:20 UTC \xB7 674b264" : "pruebas"})`);
     L.push(`document.title: ${corto(doc.title, 120)}`);
     doc.querySelectorAll('meta[property^="og:"], meta[property^="product:"], meta[name="description"]').forEach((m) => L.push(`meta ${m.getAttribute("property") ?? m.getAttribute("name")}: ${corto(m.getAttribute("content"), 100)}`));
     L.push(`JSON-LD: ${doc.querySelectorAll('script[type="application/ld+json"]').length} bloques`);

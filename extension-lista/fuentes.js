@@ -78,7 +78,7 @@
       return ficha;
     }
     if (posFamilia > 0) {
-      const permitidas = /^(?:consolas?|console|fisic[ao]|digital|disco|lectora?|slim|pro|standard|edicion|edition|blanc[ao]|negr[ao]|\d+(?:gb|tb)|4k|sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
+      const permitidas = /^(?:consolas?|console|fisic[ao]|digital|disco|lectora?|slim|pro|standard|edicion|edition|blanc[ao]|negr[ao]|\d+(?:gb|tb)|4k|sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|paquete|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
       const sobrantes = t.slice(0, posFamilia).replace(/consolas? de (?:video)?juegos/g, "consola").split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
       if (sobrantes.length > 0) {
         ficha.excluidoPor = "videojuego o accesorio (el t\xEDtulo empieza con otro nombre antes de la consola)";
@@ -757,6 +757,8 @@
   }
 
   // src/calculo/filtro.ts
+  var UMBRAL_DESACUERDO_CANALES = 0.2;
+  var MINIMO_POR_CANAL = 2;
   var MS_DIA = 864e5;
   var DIAS_MAXIMOS_REDES = 30;
   function diasEntre(desde, hasta) {
@@ -872,6 +874,15 @@
       bajoPorSupuestos = true;
       nivel = nivel === "muy-confiable" ? "orientativo" : "pocos-datos";
     }
+    let desacuerdoCanales = null;
+    const ml = porVendedor["mercado-libre"], tg = porVendedor["tienda-grande"];
+    if (ml && tg && ml.cantidad >= MINIMO_POR_CANAL && tg.cantidad >= MINIMO_POR_CANAL) {
+      const dif = Math.max(ml.mediana, tg.mediana) / Math.min(ml.mediana, tg.mediana) - 1;
+      if (dif > UMBRAL_DESACUERDO_CANALES) {
+        desacuerdoCanales = { mercadoLibre: ml, tiendas: tg, diferencia: dif };
+        if (nivel === "muy-confiable") nivel = "orientativo";
+      }
+    }
     const hayNumero = nivel !== "pocos-datos" && med !== null;
     return {
       usadas,
@@ -883,8 +894,9 @@
       estadoBuscado,
       bajoPorFaltaDeGrado,
       bajoPorSupuestos,
-      semaforo: hayNumero && precioVisto !== null ? semaforo(precioVisto, med) : null,
-      precioVisto
+      semaforo: hayNumero && !desacuerdoCanales && precioVisto !== null ? semaforo(precioVisto, med) : null,
+      precioVisto,
+      desacuerdoCanales
     };
   }
   var NIVELES = [
@@ -921,7 +933,7 @@
   function diagnosticarResultados(html, consulta, urlPedida, urlFinal) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const L = [];
-    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:15 UTC \xB7 2513c01" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:20 UTC \xB7 674b264" : "pruebas"})`);
     L.push(`pedida: ${urlPedida}`);
     if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
     L.push(`tama\xF1o: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);
@@ -1027,7 +1039,7 @@
     return d.innerHTML;
   };
   var cache = crearCache(almacenChrome);
-  $("version").textContent = "2026-11-16 22:15 UTC \xB7 2513c01";
+  $("version").textContent = "2026-11-16 22:20 UTC \xB7 674b264";
   var cont = $("fuentes");
   for (const f of FUENTES) {
     const l = document.createElement("label");
@@ -1095,7 +1107,8 @@
     r.descartadas.forEach((d) => motivos.set(d.motivo, (motivos.get(d.motivo) ?? 0) + 1));
     caja.innerHTML = `<b>Resultado del c\xE1lculo (${estado})</b><br>
     <p class="chico">Comparaci\xF3n: <b>${esc(r.nivel.nombre)}</b> (${esc(r.nivel.descripcion)}). Intentos: ${r.intentos.map((i) => `${esc(i.nivel.nombre)}: ${i.cantidad}`).join(" \xB7 ")}</p>
-    ${r.medianaGeneral ? `Precio justo: <b>${formatoPesos(r.medianaGeneral)}</b>` : `<span class="amarillo">Sin n\xFAmero: hay ${r.cantidad} precios comparables (hacen falta 3 o m\xE1s)</span>`}
+    ${r.desacuerdoCanales ? `<p class="amarillo"><b>Los canales no coinciden (${Math.round(r.desacuerdoCanales.diferencia * 100)}% de diferencia): no hay un \xFAnico n\xFAmero.</b><br>Mercado Libre: <b>${formatoPesos(r.desacuerdoCanales.mercadoLibre.mediana)}</b> (${r.desacuerdoCanales.mercadoLibre.cantidad} precios) \xB7 Tiendas: <b>${formatoPesos(r.desacuerdoCanales.tiendas.mediana)}</b> (${r.desacuerdoCanales.tiendas.cantidad} precios)</p>` : ""}
+    ${r.medianaGeneral ? `Precio justo${r.desacuerdoCanales ? " (mezcla, solo de referencia)" : ""}: <b>${formatoPesos(r.medianaGeneral)}</b>` : `<span class="amarillo">Sin n\xFAmero: hay ${r.cantidad} precios comparables (hacen falta 3 o m\xE1s)</span>`}
     \xB7 basado en ${r.cantidad} precios \xB7 confianza: ${r.confianza}
     <details open><summary>Precios usados (${r.usadas.length})</summary><table>${r.usadas.map((u) => `<tr><td>${esc(u.publicacion.titulo.slice(0, 70))}</td><td>${esc(u.publicacion.fuente)}</td><td>${formatoPesos(u.precioPesos)}</td></tr>`).join("")}</table></details>
     <details><summary>Descartados por motivo</summary><table>${[...motivos].sort((a, b) => b[1] - a[1]).map(([mo, n]) => `<tr><td>${n}</td><td>${esc(mo)}</td></tr>`).join("")}</table></details>
@@ -1104,11 +1117,12 @@
   var ultimoResumen = "";
   function armarResumen(titulo, estado, total, desdeCache, mediciones, r) {
     const L = [];
-    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:15 UTC \xB7 2513c01"})`);
+    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:20 UTC \xB7 674b264"})`);
     L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde cach\xE9)" : ""} (criterio 10 s)`);
     mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALL\xD3 (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1e3).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
     L.push(`COMPARACI\xD3N: nivel ${r.nivel.id} (${r.nivel.nombre}): ${r.nivel.descripcion}. Intentos: ${r.intentos.map((i) => `nivel ${i.nivel.id}=${i.cantidad} precios`).join(", ")}`);
     L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN N\xDAMERO: ${r.cantidad} precios comparables (hacen falta 3)`);
+    if (r.desacuerdoCanales) L.push(`CANALES NO COINCIDEN (${Math.round(r.desacuerdoCanales.diferencia * 100)}%): Mercado Libre ${formatoPesos(r.desacuerdoCanales.mercadoLibre.mediana)} (${r.desacuerdoCanales.mercadoLibre.cantidad}) vs. tiendas ${formatoPesos(r.desacuerdoCanales.tiendas.mediana)} (${r.desacuerdoCanales.tiendas.cantidad}) \u2192 no hay un \xFAnico n\xFAmero; confianza m\xE1xima: orientativo`);
     const prec = r.usadas.map((u) => u.precioPesos);
     if (prec.length) L.push(`rango usado: ${formatoPesos(Math.min(...prec))} a ${formatoPesos(Math.max(...prec))}`);
     Object.entries(r.medianaPorVendedor).forEach(([v, d]) => L.push(`mediana ${v}: ${formatoPesos(d.mediana)} (${d.cantidad})`));

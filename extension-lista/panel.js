@@ -187,7 +187,7 @@
       return ficha;
     }
     if (posFamilia > 0) {
-      const permitidas = /^(?:consolas?|console|fisic[ao]|digital|disco|lectora?|slim|pro|standard|edicion|edition|blanc[ao]|negr[ao]|\d+(?:gb|tb)|4k|sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
+      const permitidas = /^(?:consolas?|console|fisic[ao]|digital|disco|lectora?|slim|pro|standard|edicion|edition|blanc[ao]|negr[ao]|\d+(?:gb|tb)|4k|sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|paquete|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
       const sobrantes = t.slice(0, posFamilia).replace(/consolas? de (?:video)?juegos/g, "consola").split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
       if (sobrantes.length > 0) {
         ficha.excluidoPor = "videojuego o accesorio (el t\xEDtulo empieza con otro nombre antes de la consola)";
@@ -269,6 +269,8 @@
   }
 
   // src/calculo/filtro.ts
+  var UMBRAL_DESACUERDO_CANALES = 0.2;
+  var MINIMO_POR_CANAL = 2;
   var MS_DIA = 864e5;
   var DIAS_MAXIMOS_REDES = 30;
   function diasEntre(desde, hasta) {
@@ -384,6 +386,15 @@
       bajoPorSupuestos = true;
       nivel = nivel === "muy-confiable" ? "orientativo" : "pocos-datos";
     }
+    let desacuerdoCanales = null;
+    const ml = porVendedor["mercado-libre"], tg = porVendedor["tienda-grande"];
+    if (ml && tg && ml.cantidad >= MINIMO_POR_CANAL && tg.cantidad >= MINIMO_POR_CANAL) {
+      const dif = Math.max(ml.mediana, tg.mediana) / Math.min(ml.mediana, tg.mediana) - 1;
+      if (dif > UMBRAL_DESACUERDO_CANALES) {
+        desacuerdoCanales = { mercadoLibre: ml, tiendas: tg, diferencia: dif };
+        if (nivel === "muy-confiable") nivel = "orientativo";
+      }
+    }
     const hayNumero = nivel !== "pocos-datos" && med !== null;
     return {
       usadas,
@@ -395,8 +406,9 @@
       estadoBuscado: estadoBuscado2,
       bajoPorFaltaDeGrado,
       bajoPorSupuestos,
-      semaforo: hayNumero && precioVisto !== null ? semaforo(precioVisto, med) : null,
-      precioVisto
+      semaforo: hayNumero && !desacuerdoCanales && precioVisto !== null ? semaforo(precioVisto, med) : null,
+      precioVisto,
+      desacuerdoCanales
     };
   }
 
@@ -765,5 +777,5 @@
   document.getElementById("abrir-fuentes").addEventListener("click", () => {
     void chrome.tabs.create({ url: chrome.runtime.getURL("fuentes.html") });
   });
-  document.getElementById("version").textContent = "2026-11-16 22:15 UTC \xB7 2513c01";
+  document.getElementById("version").textContent = "2026-11-16 22:20 UTC \xB7 674b264";
 })();

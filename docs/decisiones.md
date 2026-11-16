@@ -102,3 +102,10 @@ El dueño observó que el filtro estaba "muy condicionado": ocultaba las publica
    - Nivel 2 *la consola en sí*: misma familia y modelo, cualquier edición y paquete.
    En los niveles ampliados **nunca** se dice "muy confiable". Accesorios, juegos sueltos y otros modelos no entran en ningún nivel.
 - **Riesgo conocido:** los paquetes con juegos cuestan más que la consola sola; en los niveles 1 y 2 el número queda sesgado hacia arriba. Por eso se muestra el nivel y se baja la confianza. Evaluar ajustar o mostrar el rango.
+
+## Canales que no coinciden (16/11/2026) — propuesta de Claude, el dueño dijo "sigamos con eso"
+
+- Si Mercado Libre y las tiendas grandes tienen cada uno **2 o más precios** y sus medianas difieren **más de 20%**, no se da un único número: se muestran **los dos** (ML y tiendas), la confianza **baja a "orientativo"** y **no hay semáforo**. El 20% es un supuesto a calibrar.
+- Motivo: en la prueba de la Switch 2 (ML $1.289.495 vs. tiendas $1.749.999) y en la PS5, el número del medio no representaba a ningún comprador.
+- Corrección: los títulos que empiezan con "Paquete" ya no se descartan como "videojuego o accesorio".
+- Falta: mostrar esto en el panel principal (cuando se una todo, pendiente 3).
