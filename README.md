@@ -1,1 +1,17 @@
-# pagajusto
+# Precio Justo
+
+Extensión de Chrome y Edge (Manifest V3, TypeScript) que muestra un precio de referencia para no pagar de más. Plan: `docs/plan-mvp.md`. Decisiones: `docs/decisiones.md`.
+
+**Estado: Hito 1** — panel con DATOS DE EJEMPLO (no lee ninguna página).
+
+## Armar y probar
+```
+npm install
+npm run build     # arma la carpeta dist/
+npm test          # pruebas automáticas del cálculo
+```
+
+## Cargarla en el navegador (modo desarrollador)
+**Chrome:** `chrome://extensions` → activar "Modo de desarrollador" (arriba a la derecha) → "Cargar descomprimida" → elegir la carpeta `dist`.
+**Edge:** `edge://extensions` → activar "Modo de desarrollador" (barra lateral) → "Cargar extracción" → elegir la carpeta `dist`.
+Después, tocá el ícono de rompecabezas y fijá "Precio Justo" para verlo en la barra. Al cambiar el código: `npm run build` y botón "Recargar" en la tarjeta de la extensión.
