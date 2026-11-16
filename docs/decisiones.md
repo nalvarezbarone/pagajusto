@@ -38,3 +38,12 @@ Detalle y fuentes en `docs/terminos-de-uso.md`, sección "Precedentes".
 | Política de privacidad publicada, que cubra la extensión y diga qué datos salen del navegador | Camelizer (la publica y dice qué envía); Keepa como contraejemplo (crítica 2021) |
 | Aviso claro de afiliados, descripción en la ficha de la tienda, y nunca reemplazar cookies de afiliado sin acción de la persona; el cálculo del precio queda separado de las comisiones | Capital One Shopping y Keepa (lo declaran); Honey como **ejemplo a evitar** |
 | No mandar nada a servidores propios en el MVP: todo en el navegador | Decisión del dueño; Camelizer envía la URL a su servidor, nosotros no |
+
+## Supuestos que tomó Claude mientras el dueño dormía (16/11/2026) — a revisar
+
+- **Orden de hitos:** se adelantaron el Hito 6 (identificador) y el Hito 7 (filtro y cálculo) porque son lógica pura, no leen ningún sitio y se prueban de forma automática. El Hito 3 (prueba con personas) y la parte de decisión del Hito 2 dependen del dueño. Los Hitos 4 y 5 requieren probar con páginas reales y quedan para cuando el dueño esté.
+- **Publicaciones de Instagram y Marketplace sin fecha legible:** entran al cálculo con un aviso ("sin fecha"), en vez de descartarse. Motivo: la fecha casi nunca se puede leer; si se descartaran, el grupo "informal" quedaría vacío. A revisar tras el Hito 4.
+- **PS5 "Standard" = con lector de discos** (suposición; el documento no lo define). Si un título no dice si es digital o con disco y se busca una edición concreta, se descarta con el motivo "no dice si es digital o con disco".
+- **Precio base en flyers (Hito 2):** el lector distingue "cuota", "otra opción de compra" y "sin impuestos" y no los usa como precio base. Un "$" con monto menor a $10.000 se marca como "¿dólares?" (en los flyers de ejemplo del dueño, como 559$, el monto es en dólares).
+- **Un precio del mismo valor repetido en el mismo flyer** se cuenta una sola vez.
+- **Riesgo confirmado del Hito 2:** el OCR puede leer mal letras decoradas (en una prueba sintética leyó 655$ como 6055$). Los flyers con tipografía decorada son el punto débil.
