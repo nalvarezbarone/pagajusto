@@ -52,15 +52,16 @@
   // src/identificador/consolas.ts
   var sinAcentos = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   var EXCLUSIONES = [
-    [/\b(funda|case|carcasa|skin|vinilo|soporte|base de carga|estacion de carga|cargador|cable|hdmi|tarjeta de memoria|ssd|disco rigido)\b/, "accesorio"],
+    [/\b(funda|case|carcasa|skin|vinilo|soporte|base|stand|hub|cooler|ventilador|vertical|dock|organizador|protector|cubierta|tapa|kit|expansor|adaptador|base de carga|estacion de carga|cargador|cable|hdmi|tarjeta de memoria|ssd|hdd|disco rigido|disco externo|disc drive|disk drive|unidad de disco|lectora? de discos?)\b/, "accesorio"],
     [/\b(headset|auricular(?:es)?|camara|vr2?|lentes|volante|teclado|mouse)\b/, "accesorio"],
     [/\b(joystick|joystics|control(?:ador)?(?: inalambrico)?|mando|dualsense|dualshock|gamepad)\b(?!.*\b(?:consola|console)\b)/, "joystick/control suelto"],
     [/\b(solo caja|caja vacia|solo la caja|sin consola|para repuesto|repuestos?|para reparar|no funciona|no enciende|defectuos[ao])\b/, "caja vac\xEDa / repuesto / con fallas"],
     [/\b(juego|juegos|disco de juego|cd)\s+(?:de |para |del )?(?:ps5|ps4|playstation|xbox|switch|nintendo)\b(?!.*\bconsola\b)/, "juego suelto"],
-    [/^\s*(?:juego|videojuego)\b/, "juego suelto"]
+    [/^\s*(?:juego|videojuego)\b/, "juego suelto"],
+    [/^\s*(?:lectora?|unidad|disc drive)\b/, "accesorio (lectora / unidad de disco)"]
   ];
   var JUEGOS = [
-    [/astro\s?bot/, "astro-bot"],
+    [/\bastro(?:\s?bot)?\b(?!\s?a\d)/, "astro-bot"],
     [/gran turismo(?: 7)?|\bgt\s?7\b/, "gran-turismo-7"],
     [/fortnite/, "fortnite"],
     [/spider-?man|spiderman/, "spider-man"],
@@ -89,7 +90,8 @@
       paquete: [],
       paqueteNoReconocido: false,
       estado: null,
-      gradoUsado: null
+      gradoUsado: null,
+      joysticks: 1
     };
     const PATRONES_FAMILIA = [
       [/\bswitch\s?2\b/, "switch2"],
@@ -109,7 +111,11 @@
     for (const [regex, motivo] of EXCLUSIONES) {
       const m2 = regex.exec(t);
       if (m2) {
-        if (motivo === "joystick/control suelto" && /(\+|\bcon\b|\bincluye\b|\by\b)\s*(\d+\s*)?$/.test(t.slice(0, m2.index))) continue;
+        if (motivo === "joystick/control suelto") {
+          const marcasDeConsola = /\b(consola|slim|pro|digital|standard|disco|fisic[ao]|lectora|825\s?gb|1\s?tb|2\s?tb|bundle|pack|combo)\b/.test(t);
+          if (posFamilia >= 0 && m2.index > posFamilia && marcasDeConsola) continue;
+          if (/(\+|\bcon\b|\bincluye\b|\by\b)\s*((\d+|un|uno|dos|tres|cuatro)\s*)?$/.test(t.slice(0, m2.index))) continue;
+        }
         ficha.excluidoPor = motivo;
         return ficha;
       }
@@ -118,15 +124,15 @@
       ficha.excluidoPor = "no se reconoce una consola";
       return ficha;
     }
-    if (!/\b(?:consola|console)\b/.test(t) && posFamilia > 0) {
-      const permitidas = /^(?:sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
-      const sobrantes = t.slice(0, posFamilia).split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
+    if (posFamilia > 0) {
+      const permitidas = /^(?:consolas?|console|fisic[ao]|digital|disco|lectora?|slim|pro|standard|edicion|edition|blanc[ao]|negr[ao]|\d+(?:gb|tb)|4k|sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
+      const sobrantes = t.slice(0, posFamilia).replace(/consolas? de (?:video)?juegos/g, "consola").split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
       if (sobrantes.length > 0) {
         ficha.excluidoPor = "videojuego o accesorio (el t\xEDtulo empieza con otro nombre antes de la consola)";
         return ficha;
       }
     }
-    if (!/\b(?:consola|console)\b/.test(t) && /\b(?:para|compatible con|compatible|for)\s+(?:la\s+|el\s+)?(?:consola\s+)?(?:ps5|playstation|xbox|switch|nintendo)/.test(t)) {
+    if (!/\b(?:consola|console)\b/.test(t) && /\b(?:para|compatibles?(?: con)?|for)\s+(?:la\s+|el\s+)?(?:consola\s+)?(?:ps5|playstation|xbox|switch|nintendo)/.test(t)) {
       ficha.excluidoPor = "accesorio o juego para la consola";
       return ficha;
     }
@@ -143,8 +149,9 @@
       else if (/\blite\b/.test(t)) ficha.modelo = "lite";
       else ficha.modelo = "standard";
     }
-    if (/\b(digital|digital edition|sin lector|sin disco)\b/.test(t)) ficha.edicion = "digital";
-    else if (/\b(con lector|con disco|disc edition|edicion con disco|lectora|standard disc)\b/.test(t)) ficha.edicion = "disco";
+    if (/\b(sin (?:lector|lectora|disco|unidad)|edicion digital|digital edition|solo digital)\b/.test(t)) ficha.edicion = "digital";
+    else if (/\b(fisic[ao]|con (?:lector|lectora|disco|unidad)|lectora|lector|disco|disc edition|edicion con disco|standard disc)\b/.test(t)) ficha.edicion = "disco";
+    else if (/\bdigital\b/.test(t)) ficha.edicion = "digital";
     else if (/\bstandard\b/.test(t) && ficha.familia === "ps5") ficha.edicion = "disco";
     const cap = t.match(/\b(\d{3,4})\s?gb\b|\b(\d)\s?tb\b/);
     if (cap) ficha.capacidad = cap[1] ? `${cap[1]}gb` : `${cap[2]}tb`;
@@ -154,6 +161,9 @@
     if (/\b(detalles?|falla[s]?|rayon(?:es)?|rota|roto|reparad[ao]|piezas cambiadas|sin garantia de funcionamiento|desgaste fuerte|golpe[s]?|fisura)\b/.test(t)) ficha.gradoUsado = "con-detalles";
     else if (/\b(como nuev[ao]|impecable|con caja|caja original|poco uso|\d+ meses? de uso|casi nuev[ao])\b/.test(t)) ficha.gradoUsado = "como-nuevo";
     else if (/\b(buen estado|muy buen estado|funciona perfecto|funciona bien|marcas? de uso|detalles? esteticos? minimos?)\b/.test(t)) ficha.gradoUsado = "buen-estado";
+    const NUM = { un: 1, uno: 1, dos: 2, tres: 3, cuatro: 4 };
+    const mj = t.match(/\b(\d|un|uno|dos|tres|cuatro)\s*(?:joysticks?|joystics|controles|controllers?|mandos|dualsense|dualshock)\b/);
+    if (mj) ficha.joysticks = /^\d$/.test(mj[1]) ? Number(mj[1]) : NUM[mj[1]] ?? 1;
     const encontrados = /* @__PURE__ */ new Set();
     let resto = t;
     for (const [regex, nombre] of JUEGOS) {
@@ -458,7 +468,7 @@
   function diagnosticar(doc, url) {
     const L = [];
     const u = new URL(url);
-    L.push(`# DIAGN\xD3STICO ${u.hostname}${u.pathname.slice(0, 50)} (versi\xF3n ${true ? "2026-11-16 21:50 UTC \xB7 8384322" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO ${u.hostname}${u.pathname.slice(0, 50)} (versi\xF3n ${true ? "2026-11-16 21:53 UTC \xB7 8b819f4" : "pruebas"})`);
     L.push(`document.title: ${corto(doc.title, 120)}`);
     doc.querySelectorAll('meta[property^="og:"], meta[property^="product:"], meta[name="description"]').forEach((m) => L.push(`meta ${m.getAttribute("property") ?? m.getAttribute("name")}: ${corto(m.getAttribute("content"), 100)}`));
     L.push(`JSON-LD: ${doc.querySelectorAll('script[type="application/ld+json"]').length} bloques`);
