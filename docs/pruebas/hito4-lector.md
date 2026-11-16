@@ -23,3 +23,13 @@ Nota del dueño: Mercado Libre no muestra fecha de publicación (la fecha solo s
 - El título seguía saliendo "Publicidad" (aparentemente no es un encabezado HTML y la regla anterior exigía 6 letras).
 - Cambios: títulos cortos permitidos, respaldo "línea de texto arriba del precio", "Publicidad" nunca es título, precio tachado ignorado, grado del usado leído de "Usado - Como nuevo", descripción capturada para reconocer el modelo.
 - **Pendiente:** diagnóstico real de la estructura de Marketplace (el dueño aún no lo pegó).
+
+## Ronda 3 (versión 3 del lector) — Marketplace, 4 publicaciones
+
+Resultado del dueño: **4 de 4 con todos los campos bien** (título, precio, estado y, si la muestra, fecha).
+- `…1096926202964848`: "PS5" · $1.280.000 · usado · fecha 02/11/2026 (antes fallaba: título "Publicidad").
+- `…1104436855787939`: "Ps5 cambio por flores 💐" · $200 · usado · 19/10/2026. Precio basura (la publicación es una broma); el lector lo marcó "monto bajo: podrían ser dólares". Ejemplo de por qué se usa la **mediana**.
+- `…1019829337788448`: "Ps5 precio hasta hoy !! 🔥" · $1.000.000 · usado · sin fecha.
+- `…927864893386932`: "Ps5 slime con caja" · $980.000 · usado · sin fecha.
+
+**Estado del criterio del Hito 4 (7 de 10):** contando Mercado Libre 4/4 y Frávega 2/2 (versión 1) y Marketplace 4/4 (versión 3) son 10 de 10. Reservas: ML y Frávega no se reprobaron con la versión 3; HardGamers no se reprobó tras el arreglo; **Instagram no se probó nunca**.
