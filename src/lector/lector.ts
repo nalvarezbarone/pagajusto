@@ -1,0 +1,213 @@
+// Lector de la página que la persona tiene abierta. Corre SOLO cuando aprieta el botón.
+// Capas, de la más confiable a la menos: datos estructurados (JSON-LD) → metadatos → precio cercano al título → texto.
+
+import { leerPrecios } from "../ocr/precios";
+import { identificar, type EstadoTitulo } from "../identificador/consolas";
+
+export type Sitio = "instagram" | "marketplace" | "mercado-libre" | "fravega" | "megatone" | "otro";
+export type OrigenPrecio = "json-ld" | "meta" | "cerca-del-titulo" | "texto";
+
+export interface Lectura {
+  sitio: Sitio;
+  url: string;
+  titulo: string | null;
+  precio: { valor: number; moneda: "ARS" | "USD"; texto: string; origen: OrigenPrecio; posibleDolares: boolean } | null;
+  estado: { valor: EstadoTitulo; origen: string } | null;
+  /** Fecha de la publicación (AAAA-MM-DD). `aproximada` si salió de un "hace 3 semanas". */
+  fecha: { iso: string; aproximada: boolean; origen: string } | null;
+  sinStock: boolean;
+  vendida: boolean;
+  avisos: string[];
+}
+
+export function detectarSitio(url: string): Sitio {
+  let host = "", ruta = "";
+  try { const u = new URL(url); host = u.hostname.toLowerCase(); ruta = u.pathname; } catch { return "otro"; }
+  if (host.endsWith("instagram.com")) return "instagram";
+  if (host.endsWith("facebook.com") && ruta.includes("/marketplace")) return "marketplace";
+  if (host.includes("mercadolibre.")) return "mercado-libre";
+  if (host.endsWith("fravega.com")) return "fravega";
+  if (host.endsWith("megatone.net")) return "megatone";
+  return "otro";
+}
+
+// ---------- JSON-LD ----------
+function nodosJsonLd(doc: Document): any[] {
+  const salida: any[] = [];
+  const visitar = (n: any) => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) { n.forEach(visitar); return; }
+    salida.push(n);
+    if (n["@graph"]) visitar(n["@graph"]);
+  };
+  doc.querySelectorAll('script[type="application/ld+json"]').forEach((s) => {
+    try { visitar(JSON.parse(s.textContent ?? "")); } catch { /* JSON roto: se ignora */ }
+  });
+  return salida;
+}
+const esTipo = (n: any, tipo: string) => [].concat(n?.["@type"] ?? []).some((t: string) => String(t).toLowerCase() === tipo.toLowerCase());
+
+function ofertaDe(producto: any): any | null {
+  const o = producto?.offers;
+  if (!o) return null;
+  const lista = Array.isArray(o) ? o : [o];
+  // "AggregateOffer" trae lowPrice; una oferta simple trae price.
+  return lista.find((x) => x?.price != null || x?.lowPrice != null) ?? null;
+}
+
+function aNumero(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? v : null;
+  if (typeof v !== "string") return null;
+  // "399999.00" o "399.999,00" o "399999"
+  let t = v.trim().replace(/[^\d.,]/g, "");
+  if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/\.\d{1,2}$/.test(t) && !/\.\d{3}/.test(t)) { /* decimal con punto */ }
+  else t = t.replace(/[.,]/g, "");
+  const n = Number(t);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+const MONEDAS: Record<string, "ARS" | "USD"> = { ARS: "ARS", USD: "USD", U$S: "USD", US$: "USD" };
+
+// ---------- Fecha relativa ("hace 3 semanas") ----------
+export function fechaRelativa(texto: string, ahora: Date): { iso: string; aproximada: boolean } | null {
+  const t = texto.toLowerCase();
+  const m = t.match(/hace\s+(\d+|una?|unos?|un par de)\s*(minutos?|horas?|d[ií]as?|semanas?|meses|mes|a[ñn]os?)/);
+  if (!m) { if (/\bayer\b/.test(t)) return { iso: dia(ahora, -1), aproximada: true }; return null; }
+  const n = /^\d+$/.test(m[1]) ? Number(m[1]) : 1;
+  const u = m[2];
+  const dias = u.startsWith("minuto") || u.startsWith("hora") ? 0 : u.startsWith("d") ? n : u.startsWith("semana") ? 7 * n : u.startsWith("mes") ? 30 * n : 365 * n;
+  return { iso: dia(ahora, -dias), aproximada: true };
+}
+function dia(base: Date, delta: number): string {
+  const d = new Date(base.getTime() + delta * 86_400_000);
+  return d.toISOString().slice(0, 10);
+}
+
+// ---------- Texto visible ----------
+const EN_LINEA = new Set(["A", "B", "I", "U", "EM", "STRONG", "SPAN", "SMALL", "SUP", "SUB", "MARK", "ABBR", "LABEL", "FONT"]);
+const IGNORAR = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "HEAD"]);
+
+/** Texto con un salto de línea por cada bloque (como lo vería una persona). Funciona igual en el navegador y en las pruebas. */
+function textoPlano(desde: Node | null, doc: Document, max: number): string {
+  const salida: string[] = [];
+  let largo = 0;
+  const raiz = doc.body;
+  if (!raiz) return "";
+  const caminar = (n: Node, activo: boolean): boolean => {
+    for (const hijo of Array.from(n.childNodes)) {
+      if (largo >= max) return activo;
+      if (!activo) {
+        if (hijo === desde) { activo = true; continue; }
+        if (hijo.contains(desde)) { activo = caminar(hijo, false); continue; }
+        continue;
+      }
+      if (hijo.nodeType === 3) { const t = (hijo.textContent ?? "").replace(/\s+/g, " "); salida.push(t); largo += t.length; continue; }
+      if (hijo.nodeType !== 1) continue;
+      const el = hijo as Element;
+      if (IGNORAR.has(el.tagName.toUpperCase())) continue;
+      const bloque = !EN_LINEA.has(el.tagName.toUpperCase());
+      if (bloque) salida.push("\n");
+      activo = caminar(el, true) || activo;
+      if (bloque) salida.push("\n");
+    }
+    return activo;
+  };
+  caminar(raiz, desde === null);
+  return salida.join("").replace(/[ \t]*\n[ \t\n]*/g, "\n").trim().slice(0, max);
+}
+
+function textoVisible(doc: Document, max = 6000): string {
+  return textoPlano(null, doc, max);
+}
+
+/** Texto que viene después del <h1> en el documento (donde suele estar el precio). */
+function textoDespuesDelTitulo(doc: Document, max = 1500): string | null {
+  const h1 = doc.querySelector("h1");
+  if (!h1) return null;
+  return textoPlano(h1, doc, max);
+}
+
+export function leerPagina(doc: Document, url: string, ahora: Date = new Date()): Lectura {
+  const sitio = detectarSitio(url);
+  const avisos: string[] = [];
+  const nodos = nodosJsonLd(doc);
+  const producto = nodos.find((n) => esTipo(n, "Product")) ?? null;
+  const oferta = ofertaDe(producto);
+
+  // --- Título
+  const meta = (nombre: string) =>
+    doc.querySelector(`meta[property="${nombre}"], meta[name="${nombre}"], meta[itemprop="${nombre}"]`)?.getAttribute("content") ?? null;
+  const titulo =
+    (typeof producto?.name === "string" && producto.name.trim()) ||
+    meta("og:title") ||
+    doc.querySelector("h1")?.textContent?.trim() ||
+    doc.title?.trim() ||
+    null;
+
+  // --- Precio
+  let precio: Lectura["precio"] = null;
+  const monedaDe = (c: unknown): "ARS" | "USD" => MONEDAS[String(c ?? "ARS").toUpperCase()] ?? "ARS";
+  const jp = aNumero(oferta?.price ?? oferta?.lowPrice);
+  if (jp !== null) {
+    const moneda = monedaDe(oferta.priceCurrency);
+    precio = { valor: jp, moneda, texto: String(oferta.price ?? oferta.lowPrice), origen: "json-ld", posibleDolares: false };
+  }
+  if (!precio) {
+    const mp = aNumero(meta("product:price:amount") ?? meta("og:price:amount") ?? meta("price"));
+    if (mp !== null) {
+      const moneda = monedaDe(meta("product:price:currency") ?? meta("og:price:currency") ?? meta("priceCurrency"));
+      precio = { valor: mp, moneda, texto: String(mp), origen: "meta", posibleDolares: false };
+    }
+  }
+  if (!precio) {
+    const cerca = textoDespuesDelTitulo(doc);
+    const l = cerca ? leerPrecios(cerca) : null;
+    if (l?.base) precio = { valor: l.base.valor, moneda: l.base.moneda, texto: l.base.texto, origen: "cerca-del-titulo", posibleDolares: l.base.posibleDolares };
+  }
+  const texto = textoVisible(doc);
+  if (!precio) {
+    const l = leerPrecios(texto);
+    if (l.base) precio = { valor: l.base.valor, moneda: l.base.moneda, texto: l.base.texto, origen: "texto", posibleDolares: l.base.posibleDolares };
+  }
+  if (precio && precio.origen !== "json-ld" && precio.origen !== "meta") avisos.push("precio sacado del texto de la página (menos confiable)");
+  if (precio?.posibleDolares) avisos.push("monto bajo con $: podrían ser dólares; confirmar");
+  if (!precio && /por\s+privado|consult(?:a|ar|á)\b/i.test(texto)) avisos.push('dice "por privado" / consultar: no hay precio');
+
+  // --- Estado
+  let estado: Lectura["estado"] = null;
+  const cond = String(oferta?.itemCondition ?? producto?.itemCondition ?? "").toLowerCase();
+  if (cond.includes("new")) estado = { valor: "nuevo", origen: "json-ld" };
+  else if (cond.includes("refurb")) estado = { valor: "reacondicionado", origen: "json-ld" };
+  else if (cond.includes("used")) estado = { valor: "usado", origen: "json-ld" };
+  if (!estado) {
+    const m = texto.match(/Condici\S{1,3}n\s*[:\n]?\s*(Nuevo|Usado|Reacondicionado)/i);
+    if (m) estado = { valor: m[1].toLowerCase() as EstadoTitulo, origen: "texto de la página" };
+  }
+  if (!estado && titulo) {
+    const e = identificar(titulo).estado;
+    if (e) estado = { valor: e, origen: "título" };
+  }
+  if (!estado && (sitio === "fravega" || sitio === "megatone")) {
+    estado = { valor: "nuevo", origen: "supuesto: tienda grande" };
+    avisos.push("estado supuesto (tienda grande): no figuraba en la página");
+  }
+
+  // --- Fecha
+  let fecha: Lectura["fecha"] = null;
+  const iso = (producto?.datePublished ?? meta("article:published_time") ?? doc.querySelector("time[datetime]")?.getAttribute("datetime")) as string | null;
+  if (iso && !Number.isNaN(Date.parse(iso))) fecha = { iso: iso.slice(0, 10), aproximada: false, origen: "dato de la página" };
+  if (!fecha) {
+    const r = fechaRelativa(texto, ahora);
+    if (r) fecha = { ...r, origen: "texto relativo" };
+  }
+  if (!fecha && (sitio === "instagram" || sitio === "marketplace")) avisos.push("no se pudo leer la fecha (en redes se exige menos de 30 días)");
+
+  // --- Stock / vendida
+  const disp = String(oferta?.availability ?? "").toLowerCase();
+  const cerca = (textoDespuesDelTitulo(doc, 800) ?? texto.slice(0, 800)).toLowerCase();
+  const sinStock = /outofstock|soldout|discontinued/.test(disp) || /\bagotado\b|sin stock|no disponible para tu ubicaci/.test(cerca);
+  const vendida = /\bvendid[oa]\b|ya no est[aá] disponible/.test(cerca);
+
+  return { sitio, url, titulo, precio, estado, fecha, sinStock, vendida, avisos };
+}

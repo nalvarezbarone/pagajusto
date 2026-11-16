@@ -21,7 +21,9 @@
     "128": "iconos/icono-128.png"
   },
   "permissions": [
-    "storage"
+    "storage",
+    "activeTab",
+    "scripting"
   ],
   "host_permissions": [
     "https://dolarapi.com/*",

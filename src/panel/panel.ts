@@ -4,6 +4,7 @@ import { calcular, type Resultado, type TipoVendedor } from "../calculo/filtro";
 import { identificar } from "../identificador/consolas";
 import { almacenChrome, crearCache } from "../cache/cache";
 import { esViejo, obtenerDolar, type Cotizacion } from "../dolar/dolar";
+import type { Lectura } from "../lector/lector";
 import { consejoDeEvento, consejosDePrecio, EVENTOS } from "../consejos/calendario";
 
 const cache = crearCache(almacenChrome);
@@ -142,3 +143,85 @@ document.getElementById("borrar-cache")!.addEventListener("click", async () => {
 });
 document.getElementById("abrir-flyers")!.addEventListener("click", () => { void chrome.tabs.create({ url: chrome.runtime.getURL("flyers.html") }); });
 document.getElementById("abrir-titulos")!.addEventListener("click", () => { void chrome.tabs.create({ url: chrome.runtime.getURL("titulos.html") }); });
+
+// ---------- Lector de página (Hito 4) ----------
+type Marca = "ok" | "mal" | null;
+interface FilaRegistro { n: number; sitio: string; url: string; lectura: Lectura; marcas: Record<"titulo" | "precio" | "estado" | "fecha", Marca> }
+const CLAVE_REGISTRO = "h4:registro"; // prefijo distinto para que "Borrar caché" no lo borre
+let registro: FilaRegistro[] = [];
+
+async function cargarRegistro(): Promise<void> {
+  registro = ((await chrome.storage.local.get(CLAVE_REGISTRO))[CLAVE_REGISTRO] as FilaRegistro[] | undefined) ?? [];
+  dibujarRegistro();
+  if (registro.length) dibujarLectura(registro[registro.length - 1]);
+}
+const guardarRegistro = () => chrome.storage.local.set({ [CLAVE_REGISTRO]: registro });
+
+function textoCampo(l: Lectura, k: "titulo" | "precio" | "estado" | "fecha"): { v: string; sub?: string } | null {
+  if (k === "titulo") return l.titulo ? { v: l.titulo } : null;
+  if (k === "precio") return l.precio ? { v: `${l.precio.moneda === "USD" ? "USD " : "$ "}${l.precio.valor.toLocaleString("es-AR")}`, sub: `origen: ${l.precio.origen}` } : null;
+  if (k === "estado") return l.estado ? { v: l.estado.valor, sub: `origen: ${l.estado.origen}` } : null;
+  return l.fecha ? { v: l.fecha.iso.split("-").reverse().join("/") + (l.fecha.aproximada ? " (aprox.)" : ""), sub: `origen: ${l.fecha.origen}` } : null;
+}
+
+function dibujarLectura(fila: FilaRegistro): void {
+  const l = fila.lectura;
+  const nombres = { titulo: "Título", precio: "Precio", estado: "Estado", fecha: "Fecha" } as const;
+  const filas = (Object.keys(nombres) as Array<keyof typeof nombres>).map((k) => {
+    const c = textoCampo(l, k);
+    const m = fila.marcas[k];
+    return `<div class="campo" data-k="${k}"><span class="k">${nombres[k]}</span>
+      <span class="v ${c ? "" : "vacio"}">${c ? esc(c.v) + (c.sub ? `<small>${esc(c.sub)}</small>` : "") : "No se leyó"}</span>
+      <span class="marcas"><button class="ok ${m === "ok" ? "on" : ""}" data-m="ok" type="button">✔</button> <button class="mal ${m === "mal" ? "on" : ""}" data-m="mal" type="button">✘</button></span></div>`;
+  }).join("");
+  const extra = [l.sinStock ? "Detecté: agotado" : "", l.vendida ? "Detecté: vendida" : "", ...l.avisos].filter(Boolean);
+  const el = document.getElementById("lectura")!;
+  el.innerHTML = `<p class="ayuda"><b>Leí esto</b> (${esc(l.sitio)}) — marcá ✔ si está bien o ✘ si está mal:</p>${filas}${extra.length ? `<p class="avisos-l">${extra.map(esc).join("<br>")}</p>` : ""}`;
+  el.querySelectorAll<HTMLButtonElement>(".marcas button").forEach((b) =>
+    b.addEventListener("click", () => {
+      const k = (b.closest(".campo") as HTMLElement).dataset.k as keyof typeof nombres;
+      fila.marcas[k] = b.dataset.m as Marca;
+      void guardarRegistro(); dibujarLectura(fila); dibujarRegistro();
+    }));
+}
+
+function dibujarRegistro(): void {
+  const el = document.getElementById("registro")!;
+  if (!registro.length) { el.innerHTML = ""; return; }
+  const completa = registro.filter((r) => Object.values(r.marcas).every((m) => m !== null));
+  const bien = completa.filter((r) => Object.values(r.marcas).every((m) => m === "ok")).length;
+  el.innerHTML = `<p class="ayuda"><b>Registro:</b> ${registro.length} páginas leídas · ${completa.length} marcadas · <b>${bien} con los 4 campos bien</b> (criterio: 7 de 10)</p>
+    <div class="fila-c"><button id="copiar-registro" type="button">Copiar resultados</button><button id="borrar-registro" type="button">Borrar registro</button></div>`;
+  document.getElementById("copiar-registro")!.addEventListener("click", async () => {
+    const t = ["N°\tSitio\tURL\tTítulo\tPrecio\tEstado\tFecha\tMarca título\tMarca precio\tMarca estado\tMarca fecha\tAvisos",
+      ...registro.map((r) => [r.n, r.sitio, r.url, r.lectura.titulo ?? "", textoCampo(r.lectura, "precio")?.v ?? "", r.lectura.estado?.valor ?? "", r.lectura.fecha?.iso ?? "",
+        r.marcas.titulo ?? "", r.marcas.precio ?? "", r.marcas.estado ?? "", r.marcas.fecha ?? "", r.lectura.avisos.join(" | ")].join("\t"))].join("\n");
+    await navigator.clipboard.writeText(t);
+    document.getElementById("copiar-registro")!.textContent = "¡Copiado!";
+  });
+  document.getElementById("borrar-registro")!.addEventListener("click", async () => {
+    registro = []; await guardarRegistro(); dibujarRegistro(); document.getElementById("lectura")!.innerHTML = "";
+  });
+}
+
+document.getElementById("leer-pagina")!.addEventListener("click", async () => {
+  const el = document.getElementById("lectura")!;
+  el.innerHTML = `<p class="ayuda">Leyendo…</p>`;
+  try {
+    const [pestana] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!pestana?.id || !pestana.url || !/^https?:/.test(pestana.url)) throw new Error("Abrí primero una publicación en una pestaña normal (http o https).");
+    // Se inyecta el lector SOLO ahora, en la pestaña activa (permiso activeTab: lo da el clic de la persona).
+    await chrome.scripting.executeScript({ target: { tabId: pestana.id }, files: ["lector.js"] });
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: pestana.id }, func: () => (window as any).__pjLectura });
+    const lectura = res?.result as Lectura | undefined;
+    if (!lectura) throw new Error("No pude leer la página.");
+    let host = "";
+    try { const u = new URL(lectura.url); host = u.hostname + u.pathname.slice(0, 40); } catch { host = lectura.url.slice(0, 60); }
+    const fila: FilaRegistro = { n: registro.length + 1, sitio: lectura.sitio, url: host, lectura, marcas: { titulo: null, precio: null, estado: null, fecha: null } };
+    registro.push(fila);
+    await guardarRegistro(); dibujarLectura(fila); dibujarRegistro();
+  } catch (e) {
+    el.innerHTML = `<p class="avisos-l">${esc(String((e as Error).message ?? e))}</p>`;
+  }
+});
+void cargarRegistro();

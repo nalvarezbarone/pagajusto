@@ -82,3 +82,12 @@ Detalle y fuentes en `docs/terminos-de-uso.md`, sección "Precedentes".
 - **Hito 4:** se hace con el dueño.
 - **Hito 5:** el dueño espera que funcione con la sesión de Mercado Libre que la persona ya tiene iniciada en su navegador. Es el diseño previsto; hay que probarlo (plan B: pestaña en segundo plano).
 - **Hito 11:** el paquete y la política de privacidad se basan en cómo operan extensiones y apps similares de Argentina y Latinoamérica.
+
+## Hito 4 (lector de página) — cómo quedó y qué no se pudo verificar
+
+- El lector se inyecta **solo cuando la persona toca "Leer esta página"** (permisos `activeTab` y `scripting`; no corre solo en ninguna página). Patrón tomado de Keepa / The Camelizer (ver `docs/terminos-de-uso.md`).
+- Lee por capas: **datos estructurados (JSON-LD)** → **metadatos** (og / product:price) → **precio más cercano al título** → texto de la página. Cada campo muestra de qué capa salió.
+- Reconoce "hace 3 semanas" y similares como fecha **aproximada**; `<time datetime>` o JSON-LD como fecha exacta.
+- **Lo que verifiqué:** pruebas automáticas con páginas de ejemplo (137) y una prueba en Chromium real con una página armada por mí. Megatone: una sola consulta a un producto mostró que **no trae JSON-LD de producto**, por eso existe la capa "cercano al título". Frávega me devolvió 403 (no pude mirar su estructura).
+- **Lo que NO pude verificar:** cómo es el HTML real de Instagram, Marketplace, Mercado Libre y Frávega. Los resultados reales los trae la prueba del dueño con 10 publicaciones; lo que falle se corrige regla por regla.
+- Conviene guardar páginas reales como ejemplos para las pruebas automáticas (en el navegador: Ctrl+S → "Página web, completa") en `pruebas/paginas-guardadas/`.

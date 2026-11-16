@@ -69,3 +69,13 @@ button { font: inherit; font-size: 12.5px; font-weight: 700; padding: 7px 12px; 
 button:hover { border-color: var(--marca); }
 button.primario { background: linear-gradient(135deg, var(--marca), var(--marca-2)); color: #fff; border: none; }
 .confianza { margin-top: 14px; }
+
+.lector { margin-top: 12px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+.lector summary { cursor: pointer; font-weight: 700; color: var(--marca); list-style: none; }
+.lector summary::before { content: "▸ "; } details[open] > summary::before { content: "▾ "; }
+.campo { display: grid; grid-template-columns: 62px 1fr auto; gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--borde); }
+.campo .k { color: var(--suave); font-weight: 700; font-size: 12px; }
+.campo .v { word-break: break-word; } .campo .v small { display: block; color: var(--suave); }
+.campo .v.vacio { color: var(--caro); font-weight: 700; }
+.marcas button { padding: 2px 8px; font-size: 12px; } .marcas button.ok.on { background: var(--justo); color: #fff; border-color: var(--justo); } .marcas button.mal.on { background: var(--caro); color: #fff; border-color: var(--caro); }
+.avisos-l { color: #b7791f; font-size: 12px; margin: 6px 0 0; }
