@@ -19,7 +19,7 @@ for (const f of ["tesseract-core.wasm.js", "tesseract-core-lstm.wasm.js", "tesse
 }
 copyFileSync("node_modules/@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz", "dist/ocr/spa.traineddata.gz");
 await build({
-  entryPoints: { panel: "src/panel/panel.ts", flyers: "src/flyers/flyers.ts", titulos: "src/titulos/titulos.ts", lector: "src/lector/inyectado.ts" },
+  entryPoints: { panel: "src/panel/panel.ts", flyers: "src/flyers/flyers.ts", titulos: "src/titulos/titulos.ts", lector: "src/lector/inyectado.ts", diagnostico: "src/lector/inyectado-diagnostico.ts" },
   outdir: "dist",
   bundle: true,
   format: "iife",

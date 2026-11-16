@@ -89,10 +89,10 @@ const EN_LINEA = new Set(["A", "B", "I", "U", "EM", "STRONG", "SPAN", "SMALL", "
 const IGNORAR = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "HEAD"]);
 
 /** Texto con un salto de línea por cada bloque (como lo vería una persona). Funciona igual en el navegador y en las pruebas. */
-function textoPlano(desde: Node | null, doc: Document, max: number): string {
+function textoPlano(desde: Node | null, doc: Document, max: number, raiz0?: Element): string {
   const salida: string[] = [];
   let largo = 0;
-  const raiz = doc.body;
+  const raiz = raiz0 ?? doc.body;
   if (!raiz) return "";
   const caminar = (n: Node, activo: boolean): boolean => {
     for (const hijo of Array.from(n.childNodes)) {
@@ -117,20 +117,62 @@ function textoPlano(desde: Node | null, doc: Document, max: number): string {
   return salida.join("").replace(/[ \t]*\n[ \t\n]*/g, "\n").trim().slice(0, max);
 }
 
-function textoVisible(doc: Document, max = 6000): string {
-  return textoPlano(null, doc, max);
+function textoVisible(doc: Document, max = 6000, raiz?: Element): string {
+  return textoPlano(null, doc, max, raiz);
 }
 
-/** Texto que viene después del <h1> en el documento (donde suele estar el precio). */
-function textoDespuesDelTitulo(doc: Document, max = 1500): string | null {
-  const h1 = doc.querySelector("h1");
-  if (!h1) return null;
-  return textoPlano(h1, doc, max);
+/** Texto que viene después del título (donde suele estar el precio). */
+function textoDespuesDelTitulo(doc: Document, tituloEl: Element | null, raiz: Element, max = 1500): string | null {
+  if (!tituloEl) return null;
+  return textoPlano(tituloEl, doc, max, raiz);
 }
+
+// ---------- Páginas tipo "aplicación" (Marketplace, Instagram) ----------
+/** Encabezados que NO son el título de la publicación (menús, secciones de la interfaz). */
+const ENCABEZADOS_GENERICOS = /^(notificaciones|marketplace|inicio|messenger|men[uú]|buscar|facebook|instagram|detalles?|descripci[oó]n|informaci[oó]n del vendedor|publicaciones? similares?|sugerencias?|chats?|clasificados|categor[ií]as?|filtros?|contactos?|explorar|reels?|historias?|comentarios?)$/i;
+
+/**
+ * En Marketplace e Instagram la publicación suele abrirse en una ventana emergente (role="dialog") encima del resto de la página.
+ * Se lee SOLO esa ventana; si no hay, la zona principal (role="main"); si no, toda la página.
+ */
+function raizPrincipal(doc: Document, sitio: Sitio): Element {
+  if (sitio === "marketplace" || sitio === "instagram") {
+    const ventanas = Array.from(doc.querySelectorAll('[role="dialog"]')).filter((d) => (d.textContent ?? "").trim().length > 40);
+    if (ventanas.length) return ventanas[ventanas.length - 1];
+    const main = doc.querySelector('[role="main"]');
+    if (main) return main;
+  }
+  return doc.body;
+}
+
+function elementoTitulo(doc: Document, sitio: Sitio, raiz: Element): Element | null {
+  if (sitio === "marketplace" || sitio === "instagram") {
+    const candidatos = Array.from(raiz.querySelectorAll('h1, h2, h3, [role="heading"]'));
+    return candidatos.find((e) => {
+      const t = (e.textContent ?? "").trim();
+      return t.length >= 6 && !ENCABEZADOS_GENERICOS.test(t);
+    }) ?? null;
+  }
+  return doc.querySelector("h1");
+}
+
+/** Saca de un título sobrante: "... | HardGamers", "... - Precio $1.349.000 en Liontech Gaming". */
+export function limpiarTitulo(t: string): string {
+  return t
+    .replace(/\s*[-–|]\s*Precio\s+(?:U\$S|USD|\$)\s*[\d.,]+.*$/i, "")
+    .replace(/\s*\|\s*[^|]{2,30}$/i, "")
+    .trim();
+}
+
+/** Sitios que listan productos NUEVOS (tiendas y comparadores): si la página no dice el estado, se supone nuevo y se avisa. */
+const SITIOS_DE_PRODUCTO_NUEVO = /(hardgamers|mejorescompras|lowpi|musimundo|cetrogar|garbarino|compumundo|coppel|tiendamia)/i;
 
 export function leerPagina(doc: Document, url: string, ahora: Date = new Date()): Lectura {
   const sitio = detectarSitio(url);
   const avisos: string[] = [];
+  const raiz = raizPrincipal(doc, sitio);
+  const tituloEl = elementoTitulo(doc, sitio, raiz);
+  const esAplicacion = sitio === "marketplace" || sitio === "instagram";
   const nodos = nodosJsonLd(doc);
   const producto = nodos.find((n) => esTipo(n, "Product")) ?? null;
   const oferta = ofertaDe(producto);
@@ -138,12 +180,15 @@ export function leerPagina(doc: Document, url: string, ahora: Date = new Date())
   // --- Título
   const meta = (nombre: string) =>
     doc.querySelector(`meta[property="${nombre}"], meta[name="${nombre}"], meta[itemprop="${nombre}"]`)?.getAttribute("content") ?? null;
-  const titulo =
+  // En Marketplace/Instagram la página es una aplicación: og:title puede ser de la pantalla anterior, así que primero el título que se ve.
+  const tituloCrudo =
     (typeof producto?.name === "string" && producto.name.trim()) ||
+    (esAplicacion ? tituloEl?.textContent?.trim() : null) ||
     meta("og:title") ||
-    doc.querySelector("h1")?.textContent?.trim() ||
+    tituloEl?.textContent?.trim() ||
     doc.title?.trim() ||
     null;
+  const titulo = tituloCrudo ? limpiarTitulo(tituloCrudo) : null;
 
   // --- Precio
   let precio: Lectura["precio"] = null;
@@ -161,11 +206,11 @@ export function leerPagina(doc: Document, url: string, ahora: Date = new Date())
     }
   }
   if (!precio) {
-    const cerca = textoDespuesDelTitulo(doc);
+    const cerca = textoDespuesDelTitulo(doc, tituloEl, raiz);
     const l = cerca ? leerPrecios(cerca) : null;
     if (l?.base) precio = { valor: l.base.valor, moneda: l.base.moneda, texto: l.base.texto, origen: "cerca-del-titulo", posibleDolares: l.base.posibleDolares };
   }
-  const texto = textoVisible(doc);
+  const texto = textoVisible(doc, 6000, raiz);
   if (!precio) {
     const l = leerPrecios(texto);
     if (l.base) precio = { valor: l.base.valor, moneda: l.base.moneda, texto: l.base.texto, origen: "texto", posibleDolares: l.base.posibleDolares };
@@ -181,21 +226,21 @@ export function leerPagina(doc: Document, url: string, ahora: Date = new Date())
   else if (cond.includes("refurb")) estado = { valor: "reacondicionado", origen: "json-ld" };
   else if (cond.includes("used")) estado = { valor: "usado", origen: "json-ld" };
   if (!estado) {
-    const m = texto.match(/Condici\S{1,3}n\s*[:\n]?\s*(Nuevo|Usado|Reacondicionado)/i);
+    const m = texto.match(/(?:Condici\S{1,3}n|Estado)\s*[:\n]?\s*(Nuevo|Usado|Reacondicionado)/i);
     if (m) estado = { valor: m[1].toLowerCase() as EstadoTitulo, origen: "texto de la página" };
   }
   if (!estado && titulo) {
     const e = identificar(titulo).estado;
     if (e) estado = { valor: e, origen: "título" };
   }
-  if (!estado && (sitio === "fravega" || sitio === "megatone")) {
-    estado = { valor: "nuevo", origen: "supuesto: tienda grande" };
-    avisos.push("estado supuesto (tienda grande): no figuraba en la página");
+  if (!estado && (sitio === "fravega" || sitio === "megatone" || SITIOS_DE_PRODUCTO_NUEVO.test(url))) {
+    estado = { valor: "nuevo", origen: "supuesto: tienda o comparador de productos nuevos" };
+    avisos.push("estado supuesto (tienda/comparador): no figuraba en la página");
   }
 
   // --- Fecha
   let fecha: Lectura["fecha"] = null;
-  const iso = (producto?.datePublished ?? meta("article:published_time") ?? doc.querySelector("time[datetime]")?.getAttribute("datetime")) as string | null;
+  const iso = (producto?.datePublished ?? (esAplicacion ? null : meta("article:published_time")) ?? raiz.querySelector("time[datetime]")?.getAttribute("datetime")) as string | null;
   if (iso && !Number.isNaN(Date.parse(iso))) fecha = { iso: iso.slice(0, 10), aproximada: false, origen: "dato de la página" };
   if (!fecha) {
     const r = fechaRelativa(texto, ahora);
@@ -205,7 +250,7 @@ export function leerPagina(doc: Document, url: string, ahora: Date = new Date())
 
   // --- Stock / vendida
   const disp = String(oferta?.availability ?? "").toLowerCase();
-  const cerca = (textoDespuesDelTitulo(doc, 800) ?? texto.slice(0, 800)).toLowerCase();
+  const cerca = (textoDespuesDelTitulo(doc, tituloEl, raiz, 800) ?? texto.slice(0, 800)).toLowerCase();
   const sinStock = /outofstock|soldout|discontinued/.test(disp) || /\bagotado\b|sin stock|no disponible para tu ubicaci/.test(cerca);
   const vendida = /\bvendid[oa]\b|ya no est[aá] disponible/.test(cerca);
 

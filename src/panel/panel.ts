@@ -232,3 +232,15 @@ document.getElementById("leer-pagina")!.addEventListener("click", async () => {
   }
 });
 void cargarRegistro();
+
+document.getElementById("diagnostico")!.addEventListener("click", async () => {
+  const msg = document.getElementById("diag-msg")!;
+  try {
+    const [pestana] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!pestana?.id || !pestana.url || !/^https?:/.test(pestana.url)) throw new Error("Abrí primero una publicación en una pestaña normal.");
+    await chrome.scripting.executeScript({ target: { tabId: pestana.id }, files: ["diagnostico.js"] });
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: pestana.id }, func: () => (window as any).__pjDiag });
+    await navigator.clipboard.writeText(String(res?.result ?? ""));
+    msg.textContent = "Copiado. Pegalo en el chat. Ojo: puede incluir títulos y precios de lo que estás mirando; revisalo antes de compartir.";
+  } catch (e) { msg.textContent = String((e as Error).message ?? e); }
+});

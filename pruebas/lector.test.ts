@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { detectarSitio, fechaRelativa, leerPagina } from "../src/lector/lector";
+import { detectarSitio, fechaRelativa, leerPagina, limpiarTitulo } from "../src/lector/lector";
 
 function pagina(html: string): Document {
   document.documentElement.innerHTML = html;
@@ -104,4 +104,40 @@ describe("fechaRelativa", () => {
     ["hace 5 días", "2026-11-11"], ["hace una semana", "2026-11-09"], ["hace 2 meses", "2026-09-17"], ["hace 3 horas", "2026-11-16"], ["ayer", "2026-11-15"],
   ])("%s", (t, iso) => expect(fechaRelativa(t, AHORA)?.iso).toBe(iso));
   it("sin match → null", () => expect(fechaRelativa("hola", AHORA)).toBeNull());
+});
+
+describe("Marketplace como ventana emergente (estructura SUPUESTA, a confirmar con la página real)", () => {
+  const html = `<body>
+    <div role="banner"><h1>Notificaciones</h1><div>USD 800 · otro artículo</div></div>
+    <div role="main"><h2>Marketplace</h2><div>Un auto USD 800</div></div>
+    <div role="dialog"><h1>PS5 Slim digital + 2 joysticks</h1><div>$ 950.000</div><div>Publicado hace 2 semanas en Monte Grande</div><div>Estado</div><div>Usado - Buen estado</div></div>
+  </body>`;
+  it("lee solo la ventana de la publicación, no el menú ni el fondo", () => {
+    const l = leerPagina(pagina(html), "https://www.facebook.com/marketplace/item/1/", AHORA);
+    expect(l.titulo).toBe("PS5 Slim digital + 2 joysticks");
+    expect(l.precio).toMatchObject({ valor: 950000, moneda: "ARS" });
+    expect(l.estado?.valor).toBe("usado");
+    expect(l.fecha?.iso).toBe("2026-11-02");
+  });
+  it("sin ventana: usa la zona principal y salta encabezados genéricos", () => {
+    const d = pagina(`<body><h1>Notificaciones</h1><div role="main"><h1>Marketplace</h1><h2>Xbox Series X 1TB</h2><div>US$800</div><div>Estado: Usado</div></div></body>`);
+    const l = leerPagina(d, "https://www.facebook.com/marketplace/item/2/", AHORA);
+    expect(l.titulo).toBe("Xbox Series X 1TB");
+    expect(l.precio).toMatchObject({ valor: 800, moneda: "USD" });
+  });
+});
+
+describe("comparadores de precios (HardGamers)", () => {
+  it("limpia el título y supone estado nuevo con aviso", () => {
+    const d = pagina(`<head><title>x</title></head><body><h1>CONSOLA PLAYSTATION 5 PS5 SLIM EDICION DIGITAL CON 1 JOYSTICK - Precio $1.349.000 en Liontech Gaming | HardGamers</h1><p>$1.349.000</p></body>`);
+    const l = leerPagina(d, "https://www.hardgamers.com.ar/product/liontech:gro1j6", AHORA);
+    expect(l.titulo).toBe("CONSOLA PLAYSTATION 5 PS5 SLIM EDICION DIGITAL CON 1 JOYSTICK");
+    expect(l.estado?.valor).toBe("nuevo");
+    expect(l.avisos.join()).toContain("estado supuesto");
+  });
+  it("limpiarTitulo", () => {
+    expect(limpiarTitulo("PS5 Slim | HardGamers")).toBe("PS5 Slim");
+    expect(limpiarTitulo("PS5 Slim - Precio $1.349.000 en Liontech | HardGamers")).toBe("PS5 Slim");
+    expect(limpiarTitulo("PS5 Slim")).toBe("PS5 Slim");
+  });
 });
