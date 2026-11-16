@@ -1,5 +1,8 @@
 # Precio Justo
 
+> **Descargar la última versión (ZIP):** https://github.com/nalvarezbarone/pagajusto/archive/refs/heads/claude/determined-babbage-yf1zpn.zip
+> Dentro del ZIP, la carpeta **`extension-lista`** es la extensión ya armada: se carga en `chrome://extensions` (Modo de desarrollador → Cargar descomprimida). No hace falta instalar nada.
+
 Extensión de Chrome y Edge (Manifest V3, TypeScript) que muestra un precio de referencia para no pagar de más. Plan: `docs/plan-mvp.md`. Decisiones: `docs/decisiones.md`.
 
 **Estado:** Hitos 1, 2 (cerrado: precio de imágenes a mano), 6, 7 y 10 (usados) hechos; 8 y 9 parciales (dólar real y caché, consejos sin fechas cargadas) (el panel usa el cálculo real pero con publicaciones de EJEMPLO; ninguna parte lee todavía sitios reales). Hitos 3, 4 y 5 esperan al dueño.
