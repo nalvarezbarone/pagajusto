@@ -591,6 +591,8 @@
   document.getElementById("abrir-titulos").addEventListener("click", () => {
     void chrome.tabs.create({ url: chrome.runtime.getURL("titulos.html") });
   });
+  var requiereFecha = (sitio) => sitio === "instagram" || sitio === "marketplace";
+  var camposRequeridos = (sitio) => requiereFecha(sitio) ? ["titulo", "precio", "estado", "fecha"] : ["titulo", "precio", "estado"];
   var CLAVE_REGISTRO = "h4:registro";
   var registro = [];
   async function cargarRegistro() {
@@ -609,6 +611,9 @@
     const l = fila.lectura;
     const nombres = { titulo: "T\xEDtulo", precio: "Precio", estado: "Estado", fecha: "Fecha" };
     const filas = Object.keys(nombres).map((k) => {
+      if (k === "fecha" && !requiereFecha(l.sitio) && !l.fecha) {
+        return `<div class="campo"><span class="k">Fecha</span><span class="v">No aplica<small>este sitio no muestra la fecha de publicaci\xF3n</small></span><span></span></div>`;
+      }
       const c = textoCampo(l, k);
       const m = fila.marcas[k];
       return `<div class="campo" data-k="${k}"><span class="k">${nombres[k]}</span>
@@ -632,9 +637,9 @@
       el.innerHTML = "";
       return;
     }
-    const completa = registro.filter((r) => Object.values(r.marcas).every((m) => m !== null));
-    const bien = completa.filter((r) => Object.values(r.marcas).every((m) => m === "ok")).length;
-    el.innerHTML = `<p class="ayuda"><b>Registro:</b> ${registro.length} p\xE1ginas le\xEDdas \xB7 ${completa.length} marcadas \xB7 <b>${bien} con los 4 campos bien</b> (criterio: 7 de 10)</p>
+    const completa = registro.filter((r) => camposRequeridos(r.sitio).every((k) => r.marcas[k] !== null));
+    const bien = completa.filter((r) => camposRequeridos(r.sitio).every((k) => r.marcas[k] === "ok")).length;
+    el.innerHTML = `<p class="ayuda"><b>Registro:</b> ${registro.length} p\xE1ginas le\xEDdas \xB7 ${completa.length} marcadas \xB7 <b>${bien} con todos los campos que corresponden bien</b> (criterio: 7 de 10; la fecha solo cuenta en Instagram y Marketplace)</p>
     <div class="fila-c"><button id="copiar-registro" type="button">Copiar resultados</button><button id="borrar-registro" type="button">Borrar registro</button></div>`;
     document.getElementById("copiar-registro").addEventListener("click", async () => {
       const t = [

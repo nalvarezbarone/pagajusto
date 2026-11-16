@@ -145,6 +145,10 @@ document.getElementById("abrir-flyers")!.addEventListener("click", () => { void 
 document.getElementById("abrir-titulos")!.addEventListener("click", () => { void chrome.tabs.create({ url: chrome.runtime.getURL("titulos.html") }); });
 
 // ---------- Lector de página (Hito 4) ----------
+/** La fecha solo se exige en Instagram y Marketplace (regla de 30 días). Mercado Libre y las tiendas no muestran fecha. */
+const requiereFecha = (sitio: string) => sitio === "instagram" || sitio === "marketplace";
+const camposRequeridos = (sitio: string): Array<"titulo" | "precio" | "estado" | "fecha"> =>
+  requiereFecha(sitio) ? ["titulo", "precio", "estado", "fecha"] : ["titulo", "precio", "estado"];
 type Marca = "ok" | "mal" | null;
 interface FilaRegistro { n: number; sitio: string; url: string; lectura: Lectura; marcas: Record<"titulo" | "precio" | "estado" | "fecha", Marca> }
 const CLAVE_REGISTRO = "h4:registro"; // prefijo distinto para que "Borrar caché" no lo borre
@@ -168,6 +172,9 @@ function dibujarLectura(fila: FilaRegistro): void {
   const l = fila.lectura;
   const nombres = { titulo: "Título", precio: "Precio", estado: "Estado", fecha: "Fecha" } as const;
   const filas = (Object.keys(nombres) as Array<keyof typeof nombres>).map((k) => {
+    if (k === "fecha" && !requiereFecha(l.sitio) && !l.fecha) {
+      return `<div class="campo"><span class="k">Fecha</span><span class="v">No aplica<small>este sitio no muestra la fecha de publicación</small></span><span></span></div>`;
+    }
     const c = textoCampo(l, k);
     const m = fila.marcas[k];
     return `<div class="campo" data-k="${k}"><span class="k">${nombres[k]}</span>
@@ -188,9 +195,9 @@ function dibujarLectura(fila: FilaRegistro): void {
 function dibujarRegistro(): void {
   const el = document.getElementById("registro")!;
   if (!registro.length) { el.innerHTML = ""; return; }
-  const completa = registro.filter((r) => Object.values(r.marcas).every((m) => m !== null));
-  const bien = completa.filter((r) => Object.values(r.marcas).every((m) => m === "ok")).length;
-  el.innerHTML = `<p class="ayuda"><b>Registro:</b> ${registro.length} páginas leídas · ${completa.length} marcadas · <b>${bien} con los 4 campos bien</b> (criterio: 7 de 10)</p>
+  const completa = registro.filter((r) => camposRequeridos(r.sitio).every((k) => r.marcas[k] !== null));
+  const bien = completa.filter((r) => camposRequeridos(r.sitio).every((k) => r.marcas[k] === "ok")).length;
+  el.innerHTML = `<p class="ayuda"><b>Registro:</b> ${registro.length} páginas leídas · ${completa.length} marcadas · <b>${bien} con todos los campos que corresponden bien</b> (criterio: 7 de 10; la fecha solo cuenta en Instagram y Marketplace)</p>
     <div class="fila-c"><button id="copiar-registro" type="button">Copiar resultados</button><button id="borrar-registro" type="button">Borrar registro</button></div>`;
   document.getElementById("copiar-registro")!.addEventListener("click", async () => {
     const t = ["N°\tSitio\tURL\tTítulo\tPrecio\tEstado\tFecha\tMarca título\tMarca precio\tMarca estado\tMarca fecha\tAvisos",
