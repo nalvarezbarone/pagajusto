@@ -52,3 +52,7 @@ for (const c of CASOS) {
 }
 selector.addEventListener("change", () => dibujar(CASOS.find((c) => c.id === selector.value)!));
 dibujar(CASOS[0]);
+
+document.getElementById("abrir-flyers")!.addEventListener("click", () => {
+  void chrome.tabs.create({ url: chrome.runtime.getURL("flyers.html") });
+});

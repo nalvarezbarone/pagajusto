@@ -2,7 +2,7 @@
 
 Extensión de Chrome y Edge (Manifest V3, TypeScript) que muestra un precio de referencia para no pagar de más. Plan: `docs/plan-mvp.md`. Decisiones: `docs/decisiones.md`.
 
-**Estado: Hito 1** — panel con DATOS DE EJEMPLO (no lee ninguna página).
+**Estado: Hito 2** — prueba de flyers (OCR local, no lee ningún sitio). El panel sigue con DATOS DE EJEMPLO.
 
 ## Armar y probar
 ```
