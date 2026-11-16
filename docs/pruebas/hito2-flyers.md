@@ -2,7 +2,7 @@
 
 Fecha: 16/11/2026. Hecha por el dueño con la **versión vieja** del lector (antes de separar precio base de cuotas y otras opciones, y antes de leer el símbolo `$` atrás como en `655$`).
 
-- Imágenes probadas: **8 distintas** (una se cargó dos veces). El criterio pedía 10; faltan 2.
+- Filas recibidas: 9. El dueño avisó que **repitió algunas sin querer**. Con certeza hay una repetida (mismo archivo, 1.52.29); las capturas de 1.47.48 y 1.51.47 parecen ser la misma publicación. **Imágenes distintas: probablemente 6 o 7, a confirmar.** El criterio pedía 10.
 - Marcadas "bien" por el dueño: 5 filas (4 distintas, contando la repetida una vez). Marcadas "mal": 3.
 
 | Imagen | Lo que leyó (versión vieja) | Veredicto del dueño | Revisión de Claude |
