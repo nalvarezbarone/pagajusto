@@ -114,3 +114,15 @@ Ninguno de los precedentes verificados **consulta en vivo, desde el navegador de
 - Meta prohíbe por escrito el acceso automatizado (ver arriba): no hay precedente verificado que contradiga eso para Instagram y Marketplace.
 - Mercado Libre, Megatone, Cetrogar, Musimundo, MejoresCompras y Lowpi: términos sin leer.
 - Revisión de un abogado **antes de publicar en las tiendas (Hito 11)**.
+
+## Hito 5 — Lo que encontré antes de programar las consultas (16/11/2026)
+
+> No son los términos de uso (siguen sin leerse: Mercado Libre dio 403, Frávega dio 403). Son los `robots.txt`, que están pensados para programas que recorren sitios, no para una persona que usa su navegador. Pero son una señal. Las conclusiones legales las da un abogado.
+
+- **Mercado Libre** (`www.mercadolibre.com.ar/robots.txt`): bloquea por completo (`Disallow: /`) a robots de IA, incluidos `ClaudeBot` y `Claude-User`, además de GPTBot, PerplexityBot, Amazonbot. Para el resto (`User-agent: *`) bloquea rutas como `/gz/cart/`, `/perfil/…`, `/recommendations*`, pero **no** menciona los listados de búsqueda. La extensión no es un robot de IA: actúa en el navegador de la persona, con su sesión, cuando toca el botón. Aun así, es un dato a mostrarle al abogado.
+- **Mercado Libre, página de búsqueda:** desde mi servidor devolvió una pantalla de **"tráfico sospechoso / verificación de cuenta"** (sistema anti-robots), no resultados. Con la sesión de la persona puede ser distinto: se prueba en el Hito 5.
+- **Frávega:** `robots.txt` bloquea `/busca/`, no menciona `/l/`. Mis consultas desde el servidor devuelven 403 (no puedo mirar su estructura).
+- **Megatone:** `robots.txt` para `User-agent: *` dice `disallow: /` y **permite solo** `/producto/`, `/listado/`, `/marca/`, `/tienda/`, `/landing/`, `/guias/`, etc. La ruta de búsqueda que declara el sitio (`/search/…`) **no está en la lista de permitidas** y me devolvió 404. Conviene usar las páginas de `/listado/` (categoría) en lugar de la búsqueda.
+- **HardGamers:** respondió 200; términos y `robots.txt` sin leer.
+
+**Decisión de diseño (consistente con lo que decidió el dueño):** una sola consulta por fuente, solo al tocar el botón, desde el navegador de la persona; sin recorrer páginas; con caché de 24 h para no repetir.
