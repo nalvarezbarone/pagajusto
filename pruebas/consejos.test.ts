@@ -19,6 +19,7 @@ describe("consejoDeEvento", () => {
   it("muy lejos: no dice nada", () => expect(consejoDeEvento("2026-10-01", evs)).toBeNull());
   it("1 día", () => expect(consejoDeEvento("2026-12-09", evs)).toContain("Faltan 1 día "));
   it("sin eventos: nada", () => expect(consejoDeEvento("2026-12-01", [])).toBeNull());
+  it("fecha estimada se avisa", () => expect(consejoDeEvento("2026-11-16", EVENTOS)).toContain("(fecha estimada)"));
   it("el calendario real no trae fechas sin fuente", () => EVENTOS.forEach((e) => expect(e.fuente).toBeTruthy()));
 });
 

@@ -2,37 +2,49 @@
 <html lang="es-AR">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Precio Justo</title>
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
-  <div class="ejemplo">DATOS DE EJEMPLO</div>
-  <section class="controles">
-    <div class="fila-c">
-      <span>Busco:</span>
-      <label><input type="radio" name="estado" value="nuevo" checked> Nuevo</label>
-      <label><input type="radio" name="estado" value="usado"> Usado</label>
+  <div class="app">
+    <header class="top">
+      <div class="marca"><span class="logo">P</span><span class="nombre">Precio Justo</span></div>
+      <span class="ejemplo" title="Todos los números de esta pantalla son inventados">DATOS DE EJEMPLO</span>
+    </header>
+
+    <div class="seg" role="radiogroup" aria-label="Estado del producto">
+      <label><input type="radio" name="estado" value="nuevo" checked><span>Nuevo</span></label>
+      <label><input type="radio" name="estado" value="usado"><span>Usado</span></label>
     </div>
+
+    <main id="panel"></main>
+
     <details class="manual">
-      <summary>¿Es una imagen o no leyó el precio? Escribilo a mano</summary>
+      <summary>Escribir el precio a mano</summary>
+      <p class="ayuda">Usalo si el precio está en una imagen o no se leyó.</p>
       <div class="fila-c">
-        <input id="manual-valor" type="number" min="0" placeholder="Precio que ves">
+        <input id="manual-valor" type="number" min="0" placeholder="Precio que ves" inputmode="numeric">
         <select id="manual-moneda"><option value="ARS">Pesos ($)</option><option value="USD">Dólares (USD)</option></select>
-        <button id="manual-usar" type="button">Usar</button>
+      </div>
+      <div class="fila-c">
+        <button id="manual-usar" type="button" class="primario">Usar este precio</button>
         <button id="manual-borrar" type="button">Borrar</button>
       </div>
-      <p class="chico" id="manual-dolar-nota">Dólar oficial: consultando…</p>
+      <p class="ayuda" id="manual-dolar-nota">Dólar oficial: consultando…</p>
     </details>
-  </section>
-  <main id="panel"></main>
-  <footer>
-    <button id="borrar-cache" type="button">Borrar caché</button> <span id="cache-msg" class="chico"></span><br><br>
-    <button id="abrir-flyers" type="button">Abrir prueba de flyers (Hito 2)</button><br><br>
-    <button id="abrir-titulos" type="button">Abrir prueba del identificador (Hito 6)</button><br><br>
-    <label for="fecha-prueba">Fecha de prueba:</label> <input id="fecha-prueba" type="date" value="2026-11-16"><br>
-    <label for="caso">Probar caso:</label>
-    <select id="caso"></select>
-  </footer>
+
+    <details class="dev">
+      <summary>Herramientas de prueba</summary>
+      <div class="fila-c"><label for="caso">Caso:</label><select id="caso"></select></div>
+      <div class="fila-c"><label for="fecha-prueba">Fecha:</label><input id="fecha-prueba" type="date" value="2026-11-16"></div>
+      <div class="fila-c">
+        <button id="abrir-flyers" type="button">Prueba de flyers</button>
+        <button id="abrir-titulos" type="button">Prueba del identificador</button>
+      </div>
+      <div class="fila-c"><button id="borrar-cache" type="button">Borrar caché</button><span id="cache-msg" class="ayuda"></span></div>
+    </details>
+  </div>
   <script src="panel.js"></script>
 </body>
 </html>

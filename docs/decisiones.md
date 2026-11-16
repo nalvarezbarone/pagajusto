@@ -4,7 +4,7 @@ Base: `docs/documento-base.pdf` y `docs/plan-mvp.md` (plan aprobado el 16/11/202
 
 ## Tomadas por el dueño del proyecto
 
-- Nombre: **"Precio Justo"** (decidido por el dueño el 16/11/2026, reemplaza al provisorio "Pagá Justo"). Resultado en el panel: "Pagá justo un precio similar a: $X" (frase sin cambios; a confirmar si el dueño quiere cambiarla).
+- Nombre: **"Precio Justo"** (decidido por el dueño el 16/11/2026, reemplaza al provisorio "Pagá Justo"). Resultado en el panel: **"Pagá un precio justo similar a: $X"** (frase decidida por el dueño el 16/11/2026).
 - Dólar: se convierte con la cotización del dólar oficial del momento de uso.
 - Precio de contado: la transferencia puede contar; el efectivo no. Se ignora el precio sin impuestos nacionales.
 - Semáforo (a calibrar): verde hasta +5% sobre la mediana; "barato" si está más de 10% por debajo; amarillo entre +5% y +15%; rojo por encima de +15%.
@@ -72,3 +72,13 @@ Detalle y fuentes en `docs/terminos-de-uso.md`, sección "Precedentes".
 - Regla aplicada: el consejo es **solo informativo** ("Faltan X días para…"), **nunca dice "esperá"**. Los precios en efectivo se mencionan como consejo y no tocan el número.
 - El calendario real está **vacío a propósito**: no se cargan fechas sin fuente oficial. Lo que encontré el 16/11/2026: CyberMonday 2026 reportado del 2 al 4 de noviembre (ya pasó; notas de prensa, no verifiqué cybermonday.com.ar); Black Friday 27/11 solo en un blog (no oficial); Hot Sale: no encontré fecha. **Pendiente del dueño:** confirmar fechas oficiales para cargarlas.
 - El panel muestra un evento **de EJEMPLO inventado** (marcado) y una "Fecha de prueba" para ver cómo cambia el consejo.
+
+## Decisiones del dueño (16/11/2026, desde la PC del trabajo)
+
+- **Fuente del dólar: aceptada** (dolarapi.com, con respaldo en bluelytics.com.ar; valor de venta).
+- **Fechas de eventos:** se aceptan **por historial de Argentina**, marcadas "fecha estimada". Cargado: Black Friday 27/11/2026 (viernes posterior al Día de Acción de Gracias de EE.UU.). Pendiente: Hot Sale y Cyber Monday 2027 (no hay fecha para cargar).
+- **Diseño del panel:** moderno e intuitivo; el semáforo pasa a ser **una barra de color con una flechita** que marca dónde está el precio que ves (barato · justo · algo caro · caro).
+- **Hito 3:** simplificado a una guía de 15 minutos (`docs/hito3-guia.md`) con 3 imágenes listas.
+- **Hito 4:** se hace con el dueño.
+- **Hito 5:** el dueño espera que funcione con la sesión de Mercado Libre que la persona ya tiene iniciada en su navegador. Es el diseño previsto; hay que probarlo (plan B: pestaña en segundo plano).
+- **Hito 11:** el paquete y la política de privacidad se basan en cómo operan extensiones y apps similares de Argentina y Latinoamérica.

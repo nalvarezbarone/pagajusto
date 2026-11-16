@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { confianza, mediana, semaforo } from "../src/calculo/calculo";
+import { confianza, mediana, posicionEnBarra, semaforo } from "../src/calculo/calculo";
 
 describe("mediana", () => {
   it("lista vacía → null", () => expect(mediana([])).toBeNull());
@@ -22,4 +22,12 @@ describe("confianza", () => {
   it("7", () => expect(confianza(7)).toBe("orientativo"));
   it("3", () => expect(confianza(3)).toBe("orientativo"));
   it("2", () => expect(confianza(2)).toBe("pocos-datos"));
+});
+
+describe("posición en la barra", () => {
+  it("igual a la mediana: dentro de lo justo", () => { const p = posicionEnBarra(1000, 1000); expect(p).toBeGreaterThan(0.2); expect(p).toBeLessThan(0.5); });
+  it("-10% es el límite barato/justo (20%)", () => expect(posicionEnBarra(900, 1000)).toBeCloseTo(0.2));
+  it("+5% es el límite justo/algo caro (50%)", () => expect(posicionEnBarra(1050, 1000)).toBeCloseTo(0.5));
+  it("+15% es el límite algo caro/caro (70%)", () => expect(posicionEnBarra(1150, 1000)).toBeCloseTo(0.7));
+  it("se queda en los bordes si se pasa", () => { expect(posicionEnBarra(100, 1000)).toBe(0); expect(posicionEnBarra(9000, 1000)).toBe(1); });
 });

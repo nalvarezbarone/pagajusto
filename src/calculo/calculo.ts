@@ -37,3 +37,18 @@ export function confianza(cantidadPrecios: number): Confianza {
 export function formatoPesos(valor: number): string {
   return "$ " + Math.round(valor).toLocaleString("es-AR");
 }
+
+/**
+ * Posición (0 a 1) del precio visto en la barra de color. La barra va de -20% a +30% respecto de la mediana:
+ * barato (-20% a -10%), justo (-10% a +5%), algo caro (+5% a +15%), caro (+15% a +30%).
+ * Coincide con los cortes del semáforo.
+ */
+export const BARRA = { min: -0.2, max: 0.3 };
+export function posicionEnBarra(precioVisto: number, medianaPrecios: number): number {
+  const dif = (precioVisto - medianaPrecios) / medianaPrecios;
+  return Math.min(1, Math.max(0, (dif - BARRA.min) / (BARRA.max - BARRA.min)));
+}
+/** Diferencia porcentual del precio visto contra la mediana (ej: 0.04 = 4% por encima). */
+export function diferencia(precioVisto: number, medianaPrecios: number): number {
+  return (precioVisto - medianaPrecios) / medianaPrecios;
+}
