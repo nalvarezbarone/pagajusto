@@ -43,3 +43,15 @@
 - **Frávega:** los 15 productos están en el HTML. Tarjeta: `<article><a href><… <span>título</span> … <div data-test-id="product-price"><span>$3.327.812 (lista)</span><span data-test-id="discount-tag">34</span></div><span>$2.179.999 (actual)</span><p>Precio s/imp. nac. $1.972.850</p>`. El lector genérico seguía devolviendo 0 (causa no confirmada); se agregó un lector propio basado en `data-test-id="product-price"` y una **traza** en el diagnóstico para ver por qué el genérico descarta.
 - **Megatone** (`/resultados-busqueda/?q=ps5+slim&p=1`, redirige agregando `&p=1`): 15 productos. Diseño real: `<a class="producto"> … <div class="nombre"><h3>título <span>marca</span></h3></div> … <div class="precios"><div class="lista">$3.515.535</div><div class="promocional">$2.199.999</div></div> … <div class="precio-neto">Precio sin Impuestos Nacionales: $1.990.949</div>`. El lector buscaba otro diseño (`h3.Nombre` + `p.Precio`). Cambio: lee `a.producto` y toma el **promocional**.
 - Las tres lecturas nuevas tienen **pruebas automáticas con los trozos reales** del diagnóstico.
+
+## Ronda 5 — versión 8a956a2 (16/11/2026) — ✔ las tres fuentes leen productos
+
+| Fuente | Productos | Capa | Observación |
+|---|---|---|---|
+| Mercado Libre | **47** | `json-embebido` | Directo, con la sesión del dueño (796 KB). La lectura por texto funcionó con datos reales. |
+| Frávega | **15** | `tarjetas-fravega` | Directo. El lector genérico sigue sin ver las tarjetas ("SIN ancla… en 9 niveles"): el DOM real tiene más niveles de los previstos; no hace falta mientras exista el lector específico. |
+| Megatone | **9** | `tarjetas-megatone` | Necesita la ventana chica (la respuesta directa no trae los productos). El dueño notó que "se abre un pop-up un segundo y se cierra": es lo esperado. El sitio avisa "No hay resultados para 'ps5 slim'. Te mostramos las opciones que coinciden" → entran productos que no son PS5; los descarta el filtro. |
+
+**Pendiente de medir:** tiempo total (criterio 10 s) y resultado del cálculo (precio justo, usados, descartados por motivo).
+**Anotado (baja prioridad):** evitar la ventana de Megatone buscando el servicio interno que usa el sitio para traer los datos.
+**Bug menor conocido:** la traza del lector genérico cuenta mal "precios en esa tarjeta" (muestra el total de la página).
