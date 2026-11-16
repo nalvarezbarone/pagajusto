@@ -42,12 +42,13 @@
       paqueteNoReconocido: false,
       estado: null,
       gradoUsado: null,
-      joysticks: 1
+      joysticks: 1,
+      detalle: null
     };
     const PATRONES_FAMILIA = [
       [/\bswitch\s?2\b/, "switch2"],
       [/\b(?:nintendo )?switch\b/, "switch"],
-      [/\b(?:ps5|ps 5|playstation ?5|play ?station ?5)\b/, "ps5"],
+      [/\b(?:ps5|ps 5|playstation ?5|play ?station ?5|play ?5)\b/, "ps5"],
       [/\bxbox\b.*\bseries\b|\bxbox series\b|\bseries [xs]\b/, "xbox-series"]
     ];
     let posFamilia = -1;
@@ -68,6 +69,7 @@
           if (/(\+|\bcon\b|\bincluye\b|\by\b)\s*((\d+|un|uno|dos|tres|cuatro)\s*)?$/.test(t.slice(0, m2.index))) continue;
         }
         ficha.excluidoPor = motivo;
+        ficha.detalle = `"${m2[0].trim()}"`;
         return ficha;
       }
     }
@@ -80,6 +82,7 @@
       const sobrantes = t.slice(0, posFamilia).replace(/consolas? de (?:video)?juegos/g, "consola").split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
       if (sobrantes.length > 0) {
         ficha.excluidoPor = "videojuego o accesorio (el t\xEDtulo empieza con otro nombre antes de la consola)";
+        ficha.detalle = `antes de la consola: "${sobrantes.join(" ")}"`;
         return ficha;
       }
     }
@@ -127,7 +130,10 @@
     const m = resto.match(/(?:\+|\bincluye\b|\bcon\b|\bcombo\b|\bbundle\b)\s*(.+)$/);
     if (m) {
       const cola = m[1].replace(/\b(?:1|2|3|\d+)\s?(?:tb|gb)\b/g, " ").replace(/\b(?:joystick|control(?:es)?|mando|dualsense|consola|console|digital|disco|lectora?|disk|slim|pro|standard|edition|std|sony|microsoft|bundle|pack|combo|soy|gamers?|edicion|version|blanc[ao]|negr[ao]|nuev[ao]|usad[ao]|sellad[ao]|argentina|ar|local|fisic[ao]|impecable|reacondicionad[ao]|como|estado|buen|muy|detalles?|caja|uso|poco|casi|meses|mes|perfecto|funciona|bien|marcas?|garantia|envio|gratis|oficial|original|en|cuotas?|sin|interes|de|la|el|y|e|o|con|para|un|una|incluye|juegos?|ps5|playstation|5|xbox|series|x|s|nintendo|switch)\b/g, " ").replace(/[^a-z0-9]+/g, " ").replace(/\b\d{1,2}\b/g, " ").trim();
-      if (cola.length >= 3) ficha.paqueteNoReconocido = true;
+      if (cola.length >= 3) {
+        ficha.paqueteNoReconocido = true;
+        ficha.detalle = `sobran: "${cola}"`;
+      }
     }
     if (!ficha.paqueteNoReconocido && ficha.paquete.length === 0 && PISTAS_PAQUETE.test(t) && /\bjuegos?\b|\bcombo\b|\bbundle\b|\bpack\b/.test(t)) {
       ficha.paqueteNoReconocido = true;
@@ -136,7 +142,7 @@
   }
   function mismoProducto(objetivo, otra) {
     const supuestos = [];
-    if (!otra.esConsola) return { igual: false, motivo: otra.excluidoPor ?? "no es una consola" };
+    if (!otra.esConsola) return { igual: false, motivo: otra.excluidoPor ?? "no es una consola", detalle: otra.detalle ?? void 0 };
     if (objetivo.familia !== otra.familia) return { igual: false, motivo: "otra familia de consola" };
     if (objetivo.modelo && otra.modelo && otra.modelo !== objetivo.modelo) return { igual: false, motivo: "otro modelo" };
     if (objetivo.modelo && !otra.modelo) supuestos.push("no dice el modelo (se supone " + objetivo.modelo + ")");
@@ -144,7 +150,7 @@
     if (objetivo.edicion && !otra.edicion) return { igual: false, motivo: "no dice si es digital o con disco" };
     if (objetivo.capacidad && otra.capacidad && objetivo.capacidad !== otra.capacidad) return { igual: false, motivo: "otra capacidad" };
     if (objetivo.joysticks !== otra.joysticks) return { igual: false, motivo: "otra cantidad de joysticks" };
-    if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido" };
+    if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido", detalle: otra.detalle ?? void 0 };
     const a = objetivo.paquete.join("|");
     const b = otra.paquete.join("|");
     if (a !== b) return { igual: false, motivo: "otro paquete de juegos" };
@@ -742,11 +748,11 @@
         else precioPesos = p.precio * op.cotizacionDolar;
       }
       if (p.esLaVista && !sinCotizacion) precioVisto = precioPesos;
-      const descartar = (motivo) => descartadas.push({ publicacion: p, motivo });
+      const descartar = (motivo, detalle) => descartadas.push({ publicacion: p, motivo, detalle });
       if (!p.esLaVista) {
         const mismo = mismoProducto(op.objetivo, identificar(p.titulo));
         if (!mismo.igual) {
-          descartar(mismo.motivo ?? "otro producto");
+          descartar(mismo.motivo ?? "otro producto", mismo.detalle);
           continue;
         }
         avisos.push(...mismo.supuestos ?? []);
@@ -868,7 +874,7 @@
   function diagnosticarResultados(html, consulta, urlPedida, urlFinal) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const L = [];
-    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:09 UTC \xB7 83ca958" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:11 UTC \xB7 e490c3d" : "pruebas"})`);
     L.push(`pedida: ${urlPedida}`);
     if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
     L.push(`tama\xF1o: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);
@@ -974,7 +980,7 @@
     return d.innerHTML;
   };
   var cache = crearCache(almacenChrome);
-  $("version").textContent = "2026-11-16 22:09 UTC \xB7 83ca958";
+  $("version").textContent = "2026-11-16 22:11 UTC \xB7 e490c3d";
   var cont = $("fuentes");
   for (const f of FUENTES) {
     const l = document.createElement("label");
@@ -1050,7 +1056,7 @@
   var ultimoResumen = "";
   function armarResumen(titulo, estado, total, desdeCache, mediciones, r) {
     const L = [];
-    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:09 UTC \xB7 83ca958"})`);
+    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:11 UTC \xB7 e490c3d"})`);
     L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde cach\xE9)" : ""} (criterio 10 s)`);
     mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALL\xD3 (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1e3).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
     L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN N\xDAMERO: ${r.cantidad} precios comparables (hacen falta 3)`);
@@ -1060,9 +1066,9 @@
     L.push(`## PRECIOS USADOS (${r.usadas.length})`);
     r.usadas.forEach((u) => L.push(`- ${formatoPesos(u.precioPesos)} | ${u.publicacion.fuente} | ${u.publicacion.titulo.slice(0, 80)}`));
     const porMotivo = /* @__PURE__ */ new Map();
-    r.descartadas.forEach((d) => porMotivo.set(d.motivo, [...porMotivo.get(d.motivo) ?? [], `${formatoPesos(d.publicacion.precio)} ${d.publicacion.titulo.slice(0, 60)}`]));
+    r.descartadas.forEach((d) => porMotivo.set(d.motivo, [...porMotivo.get(d.motivo) ?? [], `${formatoPesos(d.publicacion.precio)} ${d.publicacion.titulo.slice(0, 110)}${d.detalle ? " [" + d.detalle + "]" : ""}`]));
     L.push(`## DESCARTADOS (${r.descartadas.length})`);
-    [...porMotivo].sort((a, b) => b[1].length - a[1].length).forEach(([mo, ej]) => L.push(`- ${ej.length}\xD7 ${mo}. Ej: ${ej.slice(0, 3).join(" || ")}`));
+    [...porMotivo].sort((a, b) => b[1].length - a[1].length).forEach(([mo, ej]) => L.push(`- ${ej.length}\xD7 ${mo}. Ej: ${ej.slice(0, 4).join(" || ")}`));
     return L.join("\n");
   }
   $("copiar-resumen").addEventListener("click", async () => {

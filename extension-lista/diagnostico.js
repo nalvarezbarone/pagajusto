@@ -91,12 +91,13 @@
       paqueteNoReconocido: false,
       estado: null,
       gradoUsado: null,
-      joysticks: 1
+      joysticks: 1,
+      detalle: null
     };
     const PATRONES_FAMILIA = [
       [/\bswitch\s?2\b/, "switch2"],
       [/\b(?:nintendo )?switch\b/, "switch"],
-      [/\b(?:ps5|ps 5|playstation ?5|play ?station ?5)\b/, "ps5"],
+      [/\b(?:ps5|ps 5|playstation ?5|play ?station ?5|play ?5)\b/, "ps5"],
       [/\bxbox\b.*\bseries\b|\bxbox series\b|\bseries [xs]\b/, "xbox-series"]
     ];
     let posFamilia = -1;
@@ -117,6 +118,7 @@
           if (/(\+|\bcon\b|\bincluye\b|\by\b)\s*((\d+|un|uno|dos|tres|cuatro)\s*)?$/.test(t.slice(0, m2.index))) continue;
         }
         ficha.excluidoPor = motivo;
+        ficha.detalle = `"${m2[0].trim()}"`;
         return ficha;
       }
     }
@@ -129,6 +131,7 @@
       const sobrantes = t.slice(0, posFamilia).replace(/consolas? de (?:video)?juegos/g, "consola").split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
       if (sobrantes.length > 0) {
         ficha.excluidoPor = "videojuego o accesorio (el t\xEDtulo empieza con otro nombre antes de la consola)";
+        ficha.detalle = `antes de la consola: "${sobrantes.join(" ")}"`;
         return ficha;
       }
     }
@@ -176,7 +179,10 @@
     const m = resto.match(/(?:\+|\bincluye\b|\bcon\b|\bcombo\b|\bbundle\b)\s*(.+)$/);
     if (m) {
       const cola = m[1].replace(/\b(?:1|2|3|\d+)\s?(?:tb|gb)\b/g, " ").replace(/\b(?:joystick|control(?:es)?|mando|dualsense|consola|console|digital|disco|lectora?|disk|slim|pro|standard|edition|std|sony|microsoft|bundle|pack|combo|soy|gamers?|edicion|version|blanc[ao]|negr[ao]|nuev[ao]|usad[ao]|sellad[ao]|argentina|ar|local|fisic[ao]|impecable|reacondicionad[ao]|como|estado|buen|muy|detalles?|caja|uso|poco|casi|meses|mes|perfecto|funciona|bien|marcas?|garantia|envio|gratis|oficial|original|en|cuotas?|sin|interes|de|la|el|y|e|o|con|para|un|una|incluye|juegos?|ps5|playstation|5|xbox|series|x|s|nintendo|switch)\b/g, " ").replace(/[^a-z0-9]+/g, " ").replace(/\b\d{1,2}\b/g, " ").trim();
-      if (cola.length >= 3) ficha.paqueteNoReconocido = true;
+      if (cola.length >= 3) {
+        ficha.paqueteNoReconocido = true;
+        ficha.detalle = `sobran: "${cola}"`;
+      }
     }
     if (!ficha.paqueteNoReconocido && ficha.paquete.length === 0 && PISTAS_PAQUETE.test(t) && /\bjuegos?\b|\bcombo\b|\bbundle\b|\bpack\b/.test(t)) {
       ficha.paqueteNoReconocido = true;
@@ -468,7 +474,7 @@
   function diagnosticar(doc, url) {
     const L = [];
     const u = new URL(url);
-    L.push(`# DIAGN\xD3STICO ${u.hostname}${u.pathname.slice(0, 50)} (versi\xF3n ${true ? "2026-11-16 22:09 UTC \xB7 83ca958" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO ${u.hostname}${u.pathname.slice(0, 50)} (versi\xF3n ${true ? "2026-11-16 22:11 UTC \xB7 e490c3d" : "pruebas"})`);
     L.push(`document.title: ${corto(doc.title, 120)}`);
     doc.querySelectorAll('meta[property^="og:"], meta[property^="product:"], meta[name="description"]').forEach((m) => L.push(`meta ${m.getAttribute("property") ?? m.getAttribute("name")}: ${corto(m.getAttribute("content"), 100)}`));
     L.push(`JSON-LD: ${doc.querySelectorAll('script[type="application/ld+json"]').length} bloques`);
