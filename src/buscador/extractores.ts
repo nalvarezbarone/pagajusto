@@ -8,7 +8,7 @@ export interface ItemCrudo {
   url: string | null;
   /** Texto suelto de la tarjeta (sirve para detectar "Usado", "Agotado", etc.). */
   texto: string;
-  origen: "json-ld" | "next-data" | "tarjetas-ml" | "tarjetas-megatone";
+  origen: "json-ld" | "next-data" | "tarjetas-ml" | "tarjetas-megatone" | "tarjetas-genericas";
   agotado?: boolean;
 }
 
@@ -106,6 +106,64 @@ export function extraerTarjetasMegatone(doc: Document, base: string): ItemCrudo[
   return salida;
 }
 
+// ---- 5) Genérico: no depende de nombres de clases. Busca los precios y deduce la tarjeta que los rodea.
+const RE_PRECIO_EXACTO = /^(?:U\$S|US\$|USD|\$)\s*\d{1,3}(?:[.\s]\d{3})+(?:,\d{1,2})?$|^(?:U\$S|US\$|USD|\$)\s*\d{4,9}$/;
+
+function elementosDePrecio(doc: Document): Element[] {
+  const salida: Element[] = [];
+  doc.body.querySelectorAll("*").forEach((el) => {
+    if (["SCRIPT", "STYLE", "NOSCRIPT"].includes(el.tagName)) return;
+    const t = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (t.length > 22 || !RE_PRECIO_EXACTO.test(t)) return;
+    // Nos quedamos con el elemento MÁS CHICO que contiene el precio completo.
+    if (Array.from(el.children).some((h) => RE_PRECIO_EXACTO.test((h.textContent ?? "").replace(/\s+/g, " ").trim()))) return;
+    salida.push(el);
+  });
+  return salida;
+}
+
+const esAnterior = (el: Element) => !!el.closest("s, del, strike, [class*='previous'], [class*='old'], [class*='tachad'], [class*='before'], [class*='antes']");
+
+export function extraerGenerico(doc: Document, base: string): ItemCrudo[] {
+  const porTarjeta = new Map<Element, { precio: Element }>();
+  for (const p of elementosDePrecio(doc)) {
+    if (esAnterior(p)) continue;
+    // Se sube hasta encontrar un contenedor que tenga un enlace con texto largo (el título del producto).
+    let tarjeta: Element | null = p.parentElement;
+    let ancla: HTMLAnchorElement | null = null;
+    for (let n = 0; tarjeta && n < 9; n++, tarjeta = tarjeta.parentElement) {
+      ancla = Array.from(tarjeta.querySelectorAll("a[href]")).find((a) => (a.textContent ?? "").trim().length >= 12) as HTMLAnchorElement | undefined ?? null;
+      if (ancla) break;
+    }
+    if (!tarjeta || !ancla) continue;
+    // Un contenedor con muchos precios "actuales" es la lista entera, no una tarjeta.
+    const actuales = elementosDePrecioEn(tarjeta).filter((e) => !esAnterior(e));
+    if (actuales.length > 3) continue;
+    if (!porTarjeta.has(tarjeta)) porTarjeta.set(tarjeta, { precio: actuales.find((e) => !esCuotaTexto(e)) ?? p });
+  }
+  const vistos = new Set<string>();
+  const salida: ItemCrudo[] = [];
+  for (const [tarjeta, { precio }] of porTarjeta) {
+    const ancla = Array.from(tarjeta.querySelectorAll("a[href]")).find((a) => (a.textContent ?? "").trim().length >= 12) as HTMLAnchorElement;
+    const titulo = (tarjeta.querySelector("h1,h2,h3,h4")?.textContent ?? ancla.textContent ?? "").replace(/\s+/g, " ").trim();
+    const txt = (precio.textContent ?? "").replace(/\s+/g, " ").trim();
+    const n = numero(txt);
+    if (!n || titulo.length < 8) continue;
+    const clave = `${titulo}|${n}`;
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    salida.push({ titulo: titulo.slice(0, 200), precio: n, moneda: /^(U\$S|US\$|USD)/i.test(txt) ? "USD" : "ARS", url: abs(ancla.getAttribute("href"), base),
+      texto: (tarjeta.textContent ?? "").replace(/\s+/g, " ").slice(0, 300), origen: "tarjetas-genericas" });
+  }
+  return salida;
+}
+
+function elementosDePrecioEn(raiz: Element): Element[] {
+  return elementosDePrecio(raiz.ownerDocument).filter((e) => raiz.contains(e));
+}
+/** ¿Este precio es el de una cuota? (mira el texto del contenedor inmediato: "12 cuotas de", "por mes") */
+const esCuotaTexto = (el: Element) => /cuotas?\b|por mes/i.test((el.parentElement?.parentElement?.textContent ?? el.parentElement?.textContent ?? "").slice(0, 120));
+
 export interface ResultadoExtraccion { items: ItemCrudo[]; capa: string | null; probadas: Record<string, number> }
 
 /** Prueba todas las capas y se queda con la que más productos devuelve (anota cuántos dio cada una, para depurar). */
@@ -115,10 +173,11 @@ export function extraerTodo(doc: Document, base: string): ResultadoExtraccion {
     "next-data": extraerNextData(doc, base),
     "tarjetas-ml": extraerTarjetasML(doc, base),
     "tarjetas-megatone": extraerTarjetasMegatone(doc, base),
+    "tarjetas-genericas": extraerGenerico(doc, base),
   };
   const probadas = Object.fromEntries(Object.entries(capas).map(([k, v]) => [k, v.length]));
   // Preferimos datos estructurados si hay; si no, la capa con más resultados.
-  const orden = ["json-ld", "tarjetas-ml", "tarjetas-megatone", "next-data"];
+  const orden = ["json-ld", "tarjetas-ml", "tarjetas-megatone", "tarjetas-genericas", "next-data"];
   const elegida = orden.find((k) => capas[k].length >= 3) ?? orden.sort((a, b) => capas[b].length - capas[a].length)[0];
   return { items: capas[elegida] ?? [], capa: capas[elegida]?.length ? elegida : null, probadas };
 }

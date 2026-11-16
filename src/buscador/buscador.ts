@@ -49,16 +49,20 @@ export interface Medicion {
   url: string;
   extraccion?: ResultadoExtraccion;
   items: ItemCrudo[];
+  /** URL final tras redirecciones (modo pestaña). */
+  urlFinal?: string;
+  /** HTML recibido: solo en memoria, para el diagnóstico (no se guarda en la caché). */
+  html?: string;
 }
 
 // ---------- Descarga de HTML ----------
-async function htmlPorFetch(url: string): Promise<{ html: string; status: number }> {
+async function htmlPorFetch(url: string): Promise<{ html: string; status: number; urlFinal?: string }> {
   const r = await fetch(url, { credentials: "include", redirect: "follow" });
-  return { html: await r.text(), status: r.status };
+  return { html: await r.text(), status: r.status, urlFinal: r.url };
 }
 
 /** Plan B: abre la búsqueda en una pestaña en segundo plano (como si la persona la visitara) y lee el HTML ya renderizado. */
-async function htmlPorPestana(url: string): Promise<{ html: string; status: number }> {
+async function htmlPorPestana(url: string): Promise<{ html: string; status: number; urlFinal?: string }> {
   const pestana = await chrome.tabs.create({ url, active: false });
   try {
     await new Promise<void>((resolver, rechazar) => {
@@ -68,9 +72,15 @@ async function htmlPorPestana(url: string): Promise<{ html: string; status: numb
       };
       chrome.tabs.onUpdated.addListener(oyente);
     });
-    await new Promise((r) => setTimeout(r, 1500)); // deja que la página termine de dibujar las tarjetas
-    const [res] = await chrome.scripting.executeScript({ target: { tabId: pestana.id! }, func: () => document.documentElement.outerHTML });
-    return { html: String(res?.result ?? ""), status: 200 };
+    // Espera (hasta 5 s) a que la página dibuje los productos: cuando aparecen varios precios en pantalla.
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const [c] = await chrome.scripting.executeScript({ target: { tabId: pestana.id! }, func: () => (document.body?.innerText.match(/\$\s?\d/g) ?? []).length });
+      if (Number(c?.result ?? 0) >= 6) break;
+    }
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: pestana.id! }, func: () => ({ html: document.documentElement.outerHTML, url: location.href }) });
+    const r = res?.result as { html: string; url: string } | undefined;
+    return { html: String(r?.html ?? ""), status: 200, urlFinal: r?.url };
   } finally {
     if (pestana.id) void chrome.tabs.remove(pestana.id);
   }
@@ -80,13 +90,13 @@ export async function consultarFuente(f: FuenteDef, consulta: string, modo: Modo
   const url = f.url(consulta);
   const t0 = performance.now();
   try {
-    const { html, status } = modo === "fetch" ? await htmlPorFetch(url) : await htmlPorPestana(url);
+    const { html, status, urlFinal } = modo === "fetch" ? await htmlPorFetch(url) : await htmlPorPestana(url);
     const ms = performance.now() - t0;
     const bloqueo = detectarBloqueo(html, status);
-    if (bloqueo) return { fuente: f, ok: false, motivo: bloqueo, ms, status, bytes: html.length, url, items: [] };
+    if (bloqueo) return { fuente: f, ok: false, motivo: bloqueo, ms, status, bytes: html.length, url, urlFinal, html, items: [] };
     const doc = new DOMParser().parseFromString(html, "text/html");
     const extraccion = extraerTodo(doc, url);
-    return { fuente: f, ok: extraccion.items.length > 0, motivo: extraccion.items.length ? undefined : status >= 400 ? `respondió ${status}` : "la página no trajo productos que pueda leer", ms, status, bytes: html.length, url, extraccion, items: extraccion.items };
+    return { fuente: f, ok: extraccion.items.length > 0, motivo: extraccion.items.length ? undefined : status >= 400 ? `respondió ${status}` : "la página no trajo productos que pueda leer", ms, status, bytes: html.length, url, urlFinal, html, extraccion, items: extraccion.items };
   } catch (e) {
     return { fuente: f, ok: false, motivo: String((e as Error).message ?? e), ms: performance.now() - t0, url, items: [] };
   }

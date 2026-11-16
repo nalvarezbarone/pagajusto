@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { detectarBloqueo, extraerJsonLd, extraerNextData, extraerTarjetasML, extraerTarjetasMegatone, extraerTodo } from "../src/buscador/extractores";
+import { detectarBloqueo, extraerGenerico, extraerJsonLd, extraerNextData, extraerTarjetasML, extraerTarjetasMegatone, extraerTodo } from "../src/buscador/extractores";
 
 const doc = (html: string) => { document.documentElement.innerHTML = html; return document; };
 const BASE = "https://ejemplo.com.ar/lista";
@@ -61,4 +61,33 @@ describe("detectarBloqueo", () => {
   it("403", () => expect(detectarBloqueo("", 403)).toContain("403"));
   it("verificación de Mercado Libre", () => expect(detectarBloqueo('<link href=".../suspicious-traffic-frontend/gz-account-verification-index.css">', 200)).toContain("verificación"));
   it("página normal", () => expect(detectarBloqueo("<html>" + "x".repeat(70000) + "</html>", 200)).toBeNull());
+});
+
+describe("lector genérico (sin depender de nombres de clases)", () => {
+  it("tarjetas con símbolo y número separados, precio anterior y cuotas", () => {
+    const tarjeta = (t: string, ant: string, act: string, cuota: string, href: string) => `
+      <li><div class="aaa"><a href="${href}"><h2>${t}</h2></a>
+        <div class="b1"><s><span>$</span><span>${ant}</span></s></div>
+        <div class="b2"><span>$</span><span>${act}</span></div>
+        <div class="b3">en 12 cuotas de <span>$</span><span>${cuota}</span></div></div></li>`;
+    const d = doc(`<ul>${tarjeta("Sony Playstation 5 Slim Digital 1tb", "2.200.000", "1.899.999", "158.333", "/MLA-1")}${tarjeta("Consola Playstation 5 Slim Standard", "2.500.000", "1.999.999", "166.666", "/MLA-2")}${tarjeta("Playstation 5 Slim Digital + Astro Bot", "2.100.000", "1.869.999", "155.833", "/MLA-3")}</ul>`);
+    const r = extraerGenerico(d, "https://listado.mercadolibre.com.ar/x");
+    expect(r.map((x) => x.precio)).toEqual([1899999, 1999999, 1869999]);
+    expect(r[0]).toMatchObject({ titulo: "Sony Playstation 5 Slim Digital 1tb", url: "https://listado.mercadolibre.com.ar/MLA-1" });
+  });
+  it("tienda en React: precio en un <span>$ 1.869.999</span>", () => {
+    const item = (t: string, p: string) => `<article><a href="/p/${t.length}"><img alt=""><span>${t}</span></a><div><span>${p}</span></div></article>`;
+    const d = doc(`<main>${item("PS5 Slim Digital Astro Bot Gran Turismo 7", "$ 1.869.999")}${item("PS5 Slim Standard Astro Bot Gran Turismo 7", "$ 1.999.999")}${item("Joystick DualSense Blanco Original", "$ 150.000")}</main>`);
+    expect(extraerGenerico(d, "https://www.fravega.com/").map((x) => x.precio)).toEqual([1869999, 1999999, 150000]);
+  });
+  it("una lista entera (muchos precios) no se toma por una tarjeta", () => {
+    const d = doc(`<div><a href="/x">Enlace largo de navegación aquí</a>${Array.from({ length: 6 }, (_, i) => `<span>$ ${1000 + i}.000</span>`).join("")}</div>`);
+    expect(extraerGenerico(d, "https://x.com/")).toHaveLength(0);
+  });
+  it("extraerTodo lo usa cuando las demás capas no encuentran nada", () => {
+    const d = doc(`<main>${["Producto uno largo", "Producto dos largo", "Producto tres largo"].map((t, i) => `<article><a href="/p/${i}"><h3>${t}</h3></a><span>$ ${i + 1}.000.000</span></article>`).join("")}</main>`);
+    const r = extraerTodo(d, "https://x.com/");
+    expect(r.capa).toBe("tarjetas-genericas");
+    expect(r.items).toHaveLength(3);
+  });
 });

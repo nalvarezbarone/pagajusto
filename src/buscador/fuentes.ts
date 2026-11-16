@@ -2,6 +2,7 @@ import { aPublicaciones, consultaDeFicha, consultarTodas, FUENTES, type Modo } f
 import { calcular } from "../calculo/filtro";
 import { formatoPesos } from "../calculo/calculo";
 import { identificar } from "../identificador/consolas";
+import { diagnosticarResultados } from "./diagnostico";
 import { almacenChrome, crearCache, TTL_RESULTADOS_MS } from "../cache/cache";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -32,10 +33,12 @@ $("buscar").addEventListener("click", async () => {
 
   $("estado-busqueda").textContent = `Buscando "${consulta}"…`;
   const t0 = performance.now();
-  const clave = `busqueda:${modo}:${consulta}:${elegidas.map((f) => f.id).join(",")}`;
-  const guardada = await cache.leer<{ mediciones: Awaited<ReturnType<typeof consultarTodas>> }>(clave, TTL_RESULTADOS_MS);
+  const clave = `busqueda2:${modo}:${consulta}:${elegidas.map((f) => f.id).join(",")}`;
+  const ignorarCache = $<HTMLInputElement>("ignorar-cache").checked;
+  const guardada = ignorarCache ? null : await cache.leer<{ mediciones: Awaited<ReturnType<typeof consultarTodas>> }>(clave, TTL_RESULTADOS_MS);
   const mediciones = guardada?.mediciones ?? (await consultarTodas(elegidas, consulta, modo));
-  if (!guardada) await cache.guardar(clave, { mediciones: mediciones.map((m) => ({ ...m, fuente: { ...m.fuente, url: undefined } })) as never });
+  // Solo se guardan búsquedas donde TODAS las fuentes respondieron bien (un fallo no se repite durante 24 h).
+  if (!guardada && mediciones.every((m) => m.ok)) await cache.guardar(clave, { mediciones: mediciones.map((m) => ({ ...m, html: undefined, fuente: { ...m.fuente, url: undefined } })) as never });
   const total = (performance.now() - t0) / 1000;
   $("estado-busqueda").textContent = guardada ? "Resultado desde caché (24 h)." : "Listo.";
 
@@ -48,10 +51,18 @@ $("buscar").addEventListener("click", async () => {
   // ---- Detalle por fuente (lo que necesito para depurar)
   $("fuentes-detalle").innerHTML = mediciones.map((m) => `
     <div class="fuente"><b>${esc(m.fuente.nombre)}</b> — <span class="${m.ok ? "ok" : "mal"}">${m.ok ? "leyó " + m.items.length + " productos" : "no se pudo leer"}</span>
-      <div class="chico">${esc(m.url)}<br>${m.status !== undefined ? "HTTP " + m.status + " · " : ""}${m.bytes !== undefined ? (m.bytes / 1024).toFixed(0) + " KB · " : ""}${(m.ms / 1000).toFixed(1)} s${m.extraccion?.capa ? " · capa usada: " + esc(m.extraccion.capa) : ""}${m.motivo ? `<br><span class="mal">Motivo: ${esc(m.motivo)}</span>` : ""}
+      <div class="chico">${esc(m.url)}<br>${m.status !== undefined ? "HTTP " + m.status + " · " : ""}${m.bytes !== undefined ? (m.bytes / 1024).toFixed(0) + " KB · " : ""}${(m.ms / 1000).toFixed(1)} s${m.extraccion?.capa ? " · capa usada: " + esc(m.extraccion.capa) : ""}${m.urlFinal && m.urlFinal !== m.url ? "<br>URL final: " + esc(m.urlFinal) : ""}${m.motivo ? `<br><span class="mal">Motivo: ${esc(m.motivo)}</span>` : ""}
       ${m.extraccion ? "<br>Productos por capa: " + esc(JSON.stringify(m.extraccion.probadas)) : ""}</div>
+      ${m.html ? `<button type="button" class="diag" data-f="${m.fuente.id}">Copiar diagnóstico de esta fuente</button> <span class="chico" id="dm-${m.fuente.id}"></span>` : ""}
       ${m.items.length ? `<details><summary>Ver los primeros productos</summary><table>${m.items.slice(0, 8).map((i) => `<tr><td>${esc(i.titulo.slice(0, 80))}</td><td>${i.moneda === "USD" ? "USD " + i.precio : formatoPesos(i.precio)}</td></tr>`).join("")}</table></details>` : ""}
     </div>`).join("");
+
+  document.querySelectorAll<HTMLButtonElement>("button.diag").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const m = mediciones.find((x) => x.fuente.id === b.dataset.f)!;
+      await navigator.clipboard.writeText(diagnosticarResultados(m.html ?? "", consulta, m.url, m.urlFinal));
+      document.getElementById("dm-" + m.fuente.id)!.textContent = "Copiado. Pegalo en el chat.";
+    }));
 
   // ---- Cálculo con el pipeline real
   const publicaciones = mediciones.flatMap(aPublicaciones);
