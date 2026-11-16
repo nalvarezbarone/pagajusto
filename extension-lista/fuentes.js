@@ -934,7 +934,7 @@
   function diagnosticarResultados(html, consulta, urlPedida, urlFinal) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const L = [];
-    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:27 UTC \xB7 0f7c310" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:33 UTC \xB7 bf3ec9f" : "pruebas"})`);
     L.push(`pedida: ${urlPedida}`);
     if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
     L.push(`tama\xF1o: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);
@@ -975,6 +975,10 @@
       L.push(`- apariciones: "polycard"=${(dec.match(/"polycard"/g) ?? []).length}, "components"=${(dec.match(/"components"/g) ?? []).length}, "current_price"=${(dec.match(/"current_price"/g) ?? []).length}, "title"=${(dec.match(/"title"/g) ?? []).length}`);
       const m2 = dec.search(/"current_price"/);
       if (m2 >= 0) L.push(`- fragmento alrededor del primer precio: \u2026${corto(limpiar(dec.slice(Math.max(0, m2 - 900), m2 + 500)), 1500)}\u2026`);
+      const otras = Array.from(dec.matchAll(/otra[s]? opci[oó]n(?:es)? de compra|m[aá]s opciones de compra|mejor precio/gi)).length;
+      L.push(`- apariciones de "otra opci\xF3n de compra" / "m\xE1s opciones de compra" / "mejor precio": ${otras}`);
+      const mo = dec.search(/otra[s]? opci[oó]n(?:es)? de compra|m[aá]s opciones de compra/i);
+      if (mo >= 0) L.push(`- fragmento alrededor de la primera: \u2026${corto(limpiar(dec.slice(Math.max(0, mo - 700), mo + 700)), 1400)}\u2026`);
       const usados = Array.from(dec.matchAll(/usado|reacondicionad/gi)).length;
       L.push(`- apariciones de "usado"/"reacondicionado": ${usados}`);
       const mu = dec.search(/usado|reacondicionad/i);
@@ -983,6 +987,8 @@
       if (m3 >= 0) L.push(`- fragmento alrededor del primer "polycard": \u2026${corto(limpiar(dec.slice(Math.max(0, m3 - 100), m3 + 700)), 800)}\u2026`);
     }
     if (k === 0) L.push("(no hay scripts grandes con datos)");
+    const enPagina = (doc.body.textContent ?? "").match(/otra[s]? opci[oó]n(?:es)? de compra|m[aá]s opciones de compra/gi)?.length ?? 0;
+    L.push(`## "Otra opci\xF3n de compra" escrita en la p\xE1gina visible: ${enPagina} veces`);
     L.push("## Traza del lector gen\xE9rico");
     trazaGenerico(doc).forEach((x) => L.push("- " + x));
     const precios = Array.from(doc.body.querySelectorAll("*")).filter((e) => e.children.length === 0 && /^\$\s?[\d.]{5,}/.test((e.textContent ?? "").trim()));
@@ -1040,7 +1046,7 @@
     return d.innerHTML;
   };
   var cache = crearCache(almacenChrome);
-  $("version").textContent = "2026-11-16 22:27 UTC \xB7 0f7c310";
+  $("version").textContent = "2026-11-16 22:33 UTC \xB7 bf3ec9f";
   var cont = $("fuentes");
   for (const f of FUENTES) {
     const l = document.createElement("label");
@@ -1118,7 +1124,7 @@
   var ultimoResumen = "";
   function armarResumen(titulo, estado, total, desdeCache, mediciones, r) {
     const L = [];
-    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:27 UTC \xB7 0f7c310"})`);
+    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:33 UTC \xB7 bf3ec9f"})`);
     L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde cach\xE9)" : ""} (criterio 10 s)`);
     mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" + (m.fuente.id === "ml" ? ` (${m.items.filter((i) => /\botra-opcion\b/.test(i.texto)).length} son "otra opci\xF3n de compra")` : "") : "FALL\xD3 (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1e3).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
     L.push(`COMPARACI\xD3N: nivel ${r.nivel.id} (${r.nivel.nombre}): ${r.nivel.descripcion}. Intentos: ${r.intentos.map((i) => `nivel ${i.nivel.id}=${i.cantidad} precios`).join(", ")}`);
