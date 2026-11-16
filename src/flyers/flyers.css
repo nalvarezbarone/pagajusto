@@ -1,0 +1,21 @@
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 980px; padding: 20px; font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #1f2933; }
+h1 { font-size: 22px; margin: 0 0 6px; }
+.tag { font-size: 12px; background: #b42318; color: #fff; padding: 3px 8px; border-radius: 6px; vertical-align: middle; }
+#zona { border: 3px dashed #9aa5b1; border-radius: 12px; padding: 28px; text-align: center; margin: 16px 0; }
+#zona.sobre { border-color: #1a7f37; background: #eef8f1; }
+.link { color: #0b6bcb; text-decoration: underline; cursor: pointer; }
+.chico { font-size: 13px; color: #52606d; margin: 6px 0 0; }
+#resumen { display: flex; gap: 14px; align-items: center; padding: 12px; background: #f5f7fa; border-radius: 8px; margin-bottom: 12px; position: sticky; top: 0; }
+.fila { display: grid; grid-template-columns: 180px 1fr; gap: 14px; border: 1px solid #e4e7eb; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.fila img { width: 100%; border-radius: 6px; }
+.precios { font-size: 20px; font-weight: 700; margin: 0 0 4px; }
+.aviso { color: #b7791f; font-weight: 600; }
+.meta { font-size: 13px; color: #52606d; margin: 4px 0; }
+details { margin: 6px 0; font-size: 13px; }
+pre { white-space: pre-wrap; background: #f5f7fa; padding: 8px; border-radius: 6px; }
+.botones { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+button { font-size: 14px; padding: 6px 12px; border-radius: 6px; border: 1px solid #9aa5b1; background: #fff; cursor: pointer; }
+button.ok.marcado { background: #1a7f37; color: #fff; border-color: #1a7f37; }
+button.mal.marcado { background: #c0262d; color: #fff; border-color: #c0262d; }
+input.nota { flex: 1; min-width: 160px; padding: 6px; }

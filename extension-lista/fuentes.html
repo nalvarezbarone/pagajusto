@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <title>Precio Justo · Prueba de fuentes (Hito 5)</title>
+  <link rel="stylesheet" href="fuentes.css">
+</head>
+<body>
+  <h1>Prueba de fuentes <span class="tag">Hito 5 · solo para probar</span></h1>
+  <p class="chico">Versión de la extensión: <b id="version">?</b></p>
+  <p>Busca el mismo producto en cada fuente (<b>una consulta por fuente</b>, solo cuando tocás el botón), mide cuánto tarda y muestra qué precios encontró y cuáles descartó.</p>
+
+  <section class="caja">
+    <label>Producto a buscar:
+      <input id="producto" size="62" value="PS5 Slim Standard + Astro Bot + Gran Turismo 7">
+    </label>
+    <div class="fila">
+      <label>Estado: <select id="estado"><option value="nuevo">Nuevo</option><option value="usado">Usado</option></select></label>
+      <label>Cómo consultar:
+        <select id="modo">
+          <option value="fetch">A) Directo (usa tu sesión) — más rápido</option>
+          <option value="pestana">B) Ventana chica visible — más parecido a visitar la página</option>
+        </select>
+      </label>
+    </div>
+    <div class="fila" id="fuentes"></div>
+    <div class="fila"><label><input type="checkbox" id="ignorar-cache" checked> Ignorar caché (buscar de nuevo)</label></div>
+    <div class="fila"><button id="buscar" type="button" class="primario">Buscar precios</button><span id="estado-busqueda" class="chico"></span></div>
+    <p class="chico">Al tocar <b>Buscar</b>, el navegador te pide permiso para leer esas páginas. Ese permiso lo das vos y se puede quitar cuando quieras.</p>
+  </section>
+
+  <section id="resumen" hidden></section>
+  <section id="fuentes-detalle"></section>
+  <section id="calculo" hidden></section>
+  <section id="copiar-caja" class="caja" hidden>
+    <h2 style="font-size:16px;margin:0 0 8px">👉 Esto es lo que tenés que pasarme</h2>
+    <button id="copiar-resumen" type="button" class="primario">Copiar resumen de resultados</button> <span id="resumen-msg" class="chico"></span>
+    <p class="chico">Si el botón no copia, hacé clic en el cuadro de abajo, apretá Ctrl+A (o Cmd+A en Mac) y después Ctrl+C (o Cmd+C).</p>
+    <textarea id="resumen-texto" readonly rows="14" style="width:100%;font:12px ui-monospace,Menlo,monospace"></textarea>
+  </section>
+  <script src="fuentes.js"></script>
+</body>
+</html>

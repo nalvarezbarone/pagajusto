@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "Precio Justo",
+  "version": "0.6.55",
+  "description": "Un precio de referencia para no pagar de más. (Versión de prueba: datos de ejemplo)",
+  "action": {
+    "default_title": "Precio Justo",
+    "default_popup": "panel.html",
+    "default_icon": {
+      "16": "iconos/icono-16.png",
+      "48": "iconos/icono-48.png",
+      "128": "iconos/icono-128.png"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "icons": {
+    "16": "iconos/icono-16.png",
+    "48": "iconos/icono-48.png",
+    "128": "iconos/icono-128.png"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://dolarapi.com/*",
+    "https://api.bluelytics.com.ar/*"
+  ],
+  "optional_host_permissions": [
+    "https://listado.mercadolibre.com.ar/*",
+    "https://www.mercadolibre.com.ar/*",
+    "https://www.fravega.com/*",
+    "https://www.megatone.net/*",
+    "https://www.hardgamers.com.ar/*"
+  ]
+}
