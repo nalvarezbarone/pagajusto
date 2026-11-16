@@ -839,7 +839,7 @@
   function diagnosticarResultados(html, consulta, urlPedida, urlFinal) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const L = [];
-    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 18:53 UTC \xB7 1077be3" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 21:50 UTC \xB7 8384322" : "pruebas"})`);
     L.push(`pedida: ${urlPedida}`);
     if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
     L.push(`tama\xF1o: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);
@@ -945,7 +945,7 @@
     return d.innerHTML;
   };
   var cache = crearCache(almacenChrome);
-  $("version").textContent = "2026-11-16 18:53 UTC \xB7 1077be3";
+  $("version").textContent = "2026-11-16 21:50 UTC \xB7 8384322";
   var cont = $("fuentes");
   for (const f of FUENTES) {
     const l = document.createElement("label");
@@ -991,7 +991,7 @@
     <div class="fuente"><b>${esc(m.fuente.nombre)}</b> \u2014 <span class="${m.ok ? "ok" : "mal"}">${m.ok ? "ley\xF3 " + m.items.length + " productos" : "no se pudo leer"}</span>
       <div class="chico">${esc(m.url)}<br>${m.status !== void 0 ? "HTTP " + m.status + " \xB7 " : ""}${m.bytes !== void 0 ? (m.bytes / 1024).toFixed(0) + " KB \xB7 " : ""}${(m.ms / 1e3).toFixed(1)} s${m.extraccion?.capa ? " \xB7 capa usada: " + esc(m.extraccion.capa) : ""}${m.reintentoEnPestana ? "<br><b>Se reintent\xF3 en una ventana chica</b> (la consulta directa no trajo productos)" : ""}${m.urlFinal && m.urlFinal !== m.url ? "<br>URL final: " + esc(m.urlFinal) : ""}${m.motivo ? `<br><span class="mal">Motivo: ${esc(m.motivo)}</span>` : ""}
       ${m.extraccion ? "<br>Productos por capa: " + esc(JSON.stringify(m.extraccion.probadas)) : ""}</div>
-      ${m.html ? `<button type="button" class="diag" data-f="${m.fuente.id}">Copiar diagn\xF3stico de esta fuente</button> <span class="chico" id="dm-${m.fuente.id}"></span>` : ""}
+      ${m.html ? `<details class="tecnico"><summary class="chico">Diagn\xF3stico t\xE9cnico (solo si algo falla)</summary><button type="button" class="diag" data-f="${m.fuente.id}">Copiar diagn\xF3stico de esta fuente</button> <span class="chico" id="dm-${m.fuente.id}"></span></details>` : ""}
       ${m.items.length ? `<details><summary>Ver los primeros productos</summary><table>${m.items.slice(0, 8).map((i) => `<tr><td>${esc(i.titulo.slice(0, 80))}</td><td>${i.moneda === "USD" ? "USD " + i.precio : formatoPesos(i.precio)}</td></tr>`).join("")}</table></details>` : ""}
     </div>`).join("");
     document.querySelectorAll("button.diag").forEach((b) => b.addEventListener("click", async () => {
@@ -1003,6 +1003,9 @@
     const r = calcular(publicaciones, { objetivo: ficha, hoy: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), cotizacionDolar: null, estadoBuscado: estado });
     ultimoResumen = armarResumen($("producto").value, estado, total, !!guardada, mediciones, r);
     $("copiar-caja").hidden = false;
+    const area = $("resumen-texto");
+    area.value = ultimoResumen;
+    $("resumen-msg").textContent = "";
     const caja = $("calculo");
     caja.hidden = false;
     const motivos = /* @__PURE__ */ new Map();
@@ -1017,7 +1020,7 @@
   var ultimoResumen = "";
   function armarResumen(titulo, estado, total, desdeCache, mediciones, r) {
     const L = [];
-    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 18:53 UTC \xB7 1077be3"})`);
+    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 21:50 UTC \xB7 8384322"})`);
     L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde cach\xE9)" : ""} (criterio 10 s)`);
     mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALL\xD3 (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1e3).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
     L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN N\xDAMERO: ${r.cantidad} precios comparables (hacen falta 3)`);
