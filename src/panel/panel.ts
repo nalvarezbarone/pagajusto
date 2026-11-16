@@ -56,3 +56,6 @@ dibujar(CASOS[0]);
 document.getElementById("abrir-flyers")!.addEventListener("click", () => {
   void chrome.tabs.create({ url: chrome.runtime.getURL("flyers.html") });
 });
+document.getElementById("abrir-titulos")!.addEventListener("click", () => {
+  void chrome.tabs.create({ url: chrome.runtime.getURL("titulos.html") });
+});

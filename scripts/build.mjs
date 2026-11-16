@@ -9,6 +9,8 @@ copyFileSync("src/panel/panel.html", "dist/panel.html");
 copyFileSync("src/panel/panel.css", "dist/panel.css");
 copyFileSync("src/flyers/flyers.html", "dist/flyers.html");
 copyFileSync("src/flyers/flyers.css", "dist/flyers.css");
+copyFileSync("src/titulos/titulos.html", "dist/titulos.html");
+copyFileSync("src/titulos/titulos.css", "dist/titulos.css");
 // Lector de texto (OCR) y diccionario de español: todo local, dentro de la extensión.
 mkdirSync("dist/ocr", { recursive: true });
 copyFileSync("node_modules/tesseract.js/dist/worker.min.js", "dist/ocr/worker.min.js");
@@ -17,7 +19,7 @@ for (const f of ["tesseract-core.wasm.js", "tesseract-core-lstm.wasm.js", "tesse
 }
 copyFileSync("node_modules/@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz", "dist/ocr/spa.traineddata.gz");
 await build({
-  entryPoints: { panel: "src/panel/panel.ts", flyers: "src/flyers/flyers.ts" },
+  entryPoints: { panel: "src/panel/panel.ts", flyers: "src/flyers/flyers.ts", titulos: "src/titulos/titulos.ts" },
   outdir: "dist",
   bundle: true,
   format: "iife",
