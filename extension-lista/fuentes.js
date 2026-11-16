@@ -16,7 +16,7 @@
     [/gran turismo(?: 7)?|\bgt\s?7\b/, "gran-turismo-7"],
     [/fortnite/, "fortnite"],
     [/spider-?man|spiderman/, "spider-man"],
-    [/god of war/, "god-of-war"],
+    [/god of war(?: ragnarok)?|\bgow\b(?: ragnarok)?/, "god-of-war"],
     [/call of duty|\bcod\b/, "call-of-duty"],
     [/ea sports fc|\bfc ?2\d\b|fifa/, "ea-fc"],
     [/mortal kombat/, "mortal-kombat"],
@@ -101,9 +101,9 @@
       else ficha.modelo = "standard";
     }
     if (/\b(sin (?:lector|lectora|disco|unidad)|edicion digital|digital edition|solo digital)\b/.test(t)) ficha.edicion = "digital";
-    else if (/\b(fisic[ao]|con (?:lector|lectora|disco|unidad)|lectora|lector|disco|disc edition|edicion con disco|standard disc)\b/.test(t)) ficha.edicion = "disco";
+    else if (/\b(fisic[ao]|con (?:lector|lectora|disco|unidad)|lectora|lector|disco|disk|disc edition|edicion con disco|standard disc)\b/.test(t)) ficha.edicion = "disco";
     else if (/\bdigital\b/.test(t)) ficha.edicion = "digital";
-    else if (/\bstandard\b/.test(t) && ficha.familia === "ps5") ficha.edicion = "disco";
+    else if (/\b(?:standard|std)\b/.test(t) && ficha.familia === "ps5") ficha.edicion = "disco";
     const cap = t.match(/\b(\d{3,4})\s?gb\b|\b(\d)\s?tb\b/);
     if (cap) ficha.capacidad = cap[1] ? `${cap[1]}gb` : `${cap[2]}tb`;
     if (/\b(reacondicionad[ao]|refurbished|reacondicionada)\b/.test(t)) ficha.estado = "reacondicionado";
@@ -126,7 +126,7 @@
     ficha.paquete = [...encontrados].sort();
     const m = resto.match(/(?:\+|\bincluye\b|\bcon\b|\bcombo\b|\bbundle\b)\s*(.+)$/);
     if (m) {
-      const cola = m[1].replace(/\b(?:1|2|3|\d+)\s?(?:tb|gb)\b/g, " ").replace(/\b(?:joystick|control(?:es)?|mando|dualsense|consola|console|digital|disco|lector|slim|pro|standard|edition|sony|microsoft|bundle|pack|combo|edicion|version|blanc[ao]|negr[ao]|nuev[ao]|usad[ao]|sellad[ao]|argentina|ar|local|fisic[ao]|impecable|reacondicionad[ao]|como|estado|buen|muy|detalles?|caja|uso|poco|casi|meses|mes|perfecto|funciona|bien|marcas?|garantia|envio|gratis|oficial|original|en|cuotas?|sin|interes|de|la|el|y|e|o|con|para|un|una|incluye|juegos?|ps5|playstation|5|xbox|series|x|s|nintendo|switch)\b/g, " ").replace(/[^a-z0-9]+/g, " ").replace(/\b\d{1,2}\b/g, " ").trim();
+      const cola = m[1].replace(/\b(?:1|2|3|\d+)\s?(?:tb|gb)\b/g, " ").replace(/\b(?:joystick|control(?:es)?|mando|dualsense|consola|console|digital|disco|lectora?|disk|slim|pro|standard|edition|std|sony|microsoft|bundle|pack|combo|soy|gamers?|edicion|version|blanc[ao]|negr[ao]|nuev[ao]|usad[ao]|sellad[ao]|argentina|ar|local|fisic[ao]|impecable|reacondicionad[ao]|como|estado|buen|muy|detalles?|caja|uso|poco|casi|meses|mes|perfecto|funciona|bien|marcas?|garantia|envio|gratis|oficial|original|en|cuotas?|sin|interes|de|la|el|y|e|o|con|para|un|una|incluye|juegos?|ps5|playstation|5|xbox|series|x|s|nintendo|switch)\b/g, " ").replace(/[^a-z0-9]+/g, " ").replace(/\b\d{1,2}\b/g, " ").trim();
       if (cola.length >= 3) ficha.paqueteNoReconocido = true;
     }
     if (!ficha.paqueteNoReconocido && ficha.paquete.length === 0 && PISTAS_PAQUETE.test(t) && /\bjuegos?\b|\bcombo\b|\bbundle\b|\bpack\b/.test(t)) {
@@ -563,7 +563,8 @@
       vendedor: "mercado-libre",
       fuente: "mercado-libre",
       estadoPorDefecto: "nuevo",
-      vendeUsados: true
+      vendeUsados: true,
+      busquedaAmplia: true
     },
     {
       id: "fravega",
@@ -573,7 +574,8 @@
       vendedor: "tienda-grande",
       fuente: "tienda",
       estadoPorDefecto: "nuevo",
-      vendeUsados: false
+      vendeUsados: false,
+      busquedaAmplia: true
     },
     {
       id: "megatone",
@@ -597,6 +599,13 @@
       vendeUsados: false
     }
   ];
+  var JUEGO_EN_BUSCADOR = { "astro-bot": "astro bot", "gran-turismo-7": "gran turismo", fortnite: "fortnite", "spider-man": "spiderman", "god-of-war": "god of war", "call-of-duty": "call of duty", "ea-fc": "fc", forza: "forza", minecraft: "minecraft" };
+  function consultaAmplia(f) {
+    const base = consultaDeFicha(f);
+    const edicion = f.edicion === "digital" ? "digital" : "";
+    const juegos = f.paquete.map((j) => JUEGO_EN_BUSCADOR[j]).filter(Boolean);
+    return [base, edicion, ...juegos].filter(Boolean).join(" ");
+  }
   function fuentesParaEstado(fuentes, estado) {
     if (estado === "nuevo") return { consultar: fuentes, omitidas: [] };
     return { consultar: fuentes.filter((f) => f.vendeUsados), omitidas: fuentes.filter((f) => !f.vendeUsados) };
@@ -666,8 +675,8 @@
       return { fuente: f, ok: false, motivo: String(e.message ?? e), ms: performance.now() - t0, url, items: [] };
     }
   }
-  async function consultarTodas(fuentes, consulta, modo) {
-    return Promise.all(fuentes.map((f) => consultarFuente(f, consulta, modo)));
+  async function consultarTodas(fuentes, consulta, modo, amplia) {
+    return Promise.all(fuentes.map((f) => consultarFuente(f, f.busquedaAmplia && amplia ? amplia : consulta, modo)));
   }
   function aPublicaciones(m) {
     return m.items.map((i) => {
@@ -859,7 +868,7 @@
   function diagnosticarResultados(html, consulta, urlPedida, urlFinal) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const L = [];
-    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 21:53 UTC \xB7 8b819f4" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:09 UTC \xB7 83ca958" : "pruebas"})`);
     L.push(`pedida: ${urlPedida}`);
     if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
     L.push(`tama\xF1o: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);
@@ -965,7 +974,7 @@
     return d.innerHTML;
   };
   var cache = crearCache(almacenChrome);
-  $("version").textContent = "2026-11-16 21:53 UTC \xB7 8b819f4";
+  $("version").textContent = "2026-11-16 22:09 UTC \xB7 83ca958";
   var cont = $("fuentes");
   for (const f of FUENTES) {
     const l = document.createElement("label");
@@ -979,6 +988,7 @@
     const { consultar: elegidas, omitidas } = fuentesParaEstado(marcadas, estado);
     const ficha = identificar($("producto").value);
     const consulta = consultaDeFicha(ficha);
+    const amplia = consultaAmplia(ficha);
     if (!ficha.esConsola || !consulta) {
       $("estado-busqueda").textContent = "No reconoc\xED una consola en ese t\xEDtulo.";
       return;
@@ -994,12 +1004,12 @@
       $("estado-busqueda").textContent = "No diste el permiso: no se consult\xF3 nada.";
       return;
     }
-    $("estado-busqueda").textContent = `Buscando "${consulta}"\u2026`;
+    $("estado-busqueda").textContent = `Buscando "${amplia}" (en Megatone: "${consulta}")\u2026`;
     const t0 = performance.now();
-    const clave = `busqueda2:${modo}:${consulta}:${elegidas.map((f) => f.id).join(",")}`;
+    const clave = `busqueda3:${modo}:${consulta}|${amplia}:${elegidas.map((f) => f.id).join(",")}`;
     const ignorarCache = $("ignorar-cache").checked;
     const guardada = ignorarCache ? null : await cache.leer(clave, TTL_RESULTADOS_MS);
-    const mediciones = guardada?.mediciones ?? await consultarTodas(elegidas, consulta, modo);
+    const mediciones = guardada?.mediciones ?? await consultarTodas(elegidas, consulta, modo, amplia);
     if (!guardada && mediciones.every((m) => m.ok)) await cache.guardar(clave, { mediciones: mediciones.map((m) => ({ ...m, html: void 0, fuente: { ...m.fuente, url: void 0 } })) });
     const total = (performance.now() - t0) / 1e3;
     $("estado-busqueda").textContent = (guardada ? "Resultado desde cach\xE9 (24 h)." : "Listo.") + (omitidas.length ? ` No se consult\xF3 ${omitidas.map((f) => f.nombre).join(", ")}: no vende(n) usados.` : "");
@@ -1040,7 +1050,7 @@
   var ultimoResumen = "";
   function armarResumen(titulo, estado, total, desdeCache, mediciones, r) {
     const L = [];
-    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 21:53 UTC \xB7 8b819f4"})`);
+    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:09 UTC \xB7 83ca958"})`);
     L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde cach\xE9)" : ""} (criterio 10 s)`);
     mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALL\xD3 (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1e3).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
     L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN N\xDAMERO: ${r.cantidad} precios comparables (hacen falta 3)`);

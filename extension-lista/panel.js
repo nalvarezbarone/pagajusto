@@ -125,7 +125,7 @@
     [/gran turismo(?: 7)?|\bgt\s?7\b/, "gran-turismo-7"],
     [/fortnite/, "fortnite"],
     [/spider-?man|spiderman/, "spider-man"],
-    [/god of war/, "god-of-war"],
+    [/god of war(?: ragnarok)?|\bgow\b(?: ragnarok)?/, "god-of-war"],
     [/call of duty|\bcod\b/, "call-of-duty"],
     [/ea sports fc|\bfc ?2\d\b|fifa/, "ea-fc"],
     [/mortal kombat/, "mortal-kombat"],
@@ -210,9 +210,9 @@
       else ficha.modelo = "standard";
     }
     if (/\b(sin (?:lector|lectora|disco|unidad)|edicion digital|digital edition|solo digital)\b/.test(t)) ficha.edicion = "digital";
-    else if (/\b(fisic[ao]|con (?:lector|lectora|disco|unidad)|lectora|lector|disco|disc edition|edicion con disco|standard disc)\b/.test(t)) ficha.edicion = "disco";
+    else if (/\b(fisic[ao]|con (?:lector|lectora|disco|unidad)|lectora|lector|disco|disk|disc edition|edicion con disco|standard disc)\b/.test(t)) ficha.edicion = "disco";
     else if (/\bdigital\b/.test(t)) ficha.edicion = "digital";
-    else if (/\bstandard\b/.test(t) && ficha.familia === "ps5") ficha.edicion = "disco";
+    else if (/\b(?:standard|std)\b/.test(t) && ficha.familia === "ps5") ficha.edicion = "disco";
     const cap = t.match(/\b(\d{3,4})\s?gb\b|\b(\d)\s?tb\b/);
     if (cap) ficha.capacidad = cap[1] ? `${cap[1]}gb` : `${cap[2]}tb`;
     if (/\b(reacondicionad[ao]|refurbished|reacondicionada)\b/.test(t)) ficha.estado = "reacondicionado";
@@ -235,7 +235,7 @@
     ficha.paquete = [...encontrados].sort();
     const m = resto.match(/(?:\+|\bincluye\b|\bcon\b|\bcombo\b|\bbundle\b)\s*(.+)$/);
     if (m) {
-      const cola = m[1].replace(/\b(?:1|2|3|\d+)\s?(?:tb|gb)\b/g, " ").replace(/\b(?:joystick|control(?:es)?|mando|dualsense|consola|console|digital|disco|lector|slim|pro|standard|edition|sony|microsoft|bundle|pack|combo|edicion|version|blanc[ao]|negr[ao]|nuev[ao]|usad[ao]|sellad[ao]|argentina|ar|local|fisic[ao]|impecable|reacondicionad[ao]|como|estado|buen|muy|detalles?|caja|uso|poco|casi|meses|mes|perfecto|funciona|bien|marcas?|garantia|envio|gratis|oficial|original|en|cuotas?|sin|interes|de|la|el|y|e|o|con|para|un|una|incluye|juegos?|ps5|playstation|5|xbox|series|x|s|nintendo|switch)\b/g, " ").replace(/[^a-z0-9]+/g, " ").replace(/\b\d{1,2}\b/g, " ").trim();
+      const cola = m[1].replace(/\b(?:1|2|3|\d+)\s?(?:tb|gb)\b/g, " ").replace(/\b(?:joystick|control(?:es)?|mando|dualsense|consola|console|digital|disco|lectora?|disk|slim|pro|standard|edition|std|sony|microsoft|bundle|pack|combo|soy|gamers?|edicion|version|blanc[ao]|negr[ao]|nuev[ao]|usad[ao]|sellad[ao]|argentina|ar|local|fisic[ao]|impecable|reacondicionad[ao]|como|estado|buen|muy|detalles?|caja|uso|poco|casi|meses|mes|perfecto|funciona|bien|marcas?|garantia|envio|gratis|oficial|original|en|cuotas?|sin|interes|de|la|el|y|e|o|con|para|un|una|incluye|juegos?|ps5|playstation|5|xbox|series|x|s|nintendo|switch)\b/g, " ").replace(/[^a-z0-9]+/g, " ").replace(/\b\d{1,2}\b/g, " ").trim();
       if (cola.length >= 3) ficha.paqueteNoReconocido = true;
     }
     if (!ficha.paqueteNoReconocido && ficha.paquete.length === 0 && PISTAS_PAQUETE.test(t) && /\bjuegos?\b|\bcombo\b|\bbundle\b|\bpack\b/.test(t)) {
@@ -757,5 +757,5 @@
   document.getElementById("abrir-fuentes").addEventListener("click", () => {
     void chrome.tabs.create({ url: chrome.runtime.getURL("fuentes.html") });
   });
-  document.getElementById("version").textContent = "2026-11-16 21:53 UTC \xB7 8b819f4";
+  document.getElementById("version").textContent = "2026-11-16 22:09 UTC \xB7 83ca958";
 })();
