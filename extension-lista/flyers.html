@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <title>Precio Justo · Prueba de flyers (Hito 2)</title>
+  <link rel="stylesheet" href="flyers.css">
+</head>
+<body>
+  <header>
+    <h1>Prueba de flyers <span class="tag">Hito 2 · solo para probar</span></h1>
+    <p>Arrastrá acá tus capturas de publicaciones de consolas (Instagram o Marketplace). La lectura se hace <strong>en tu computadora</strong>: las imágenes no se envían a ningún lado.</p>
+  </header>
+  <div id="zona" tabindex="0">
+    <p><strong>Arrastrá las imágenes acá</strong> o <label class="link">elegilas desde tu compu<input id="archivos" type="file" accept="image/*" multiple hidden></label></p>
+    <p id="estado-motor" class="chico">Cargando el lector de texto…</p>
+  </div>
+  <section id="resumen" hidden>
+    <strong id="cuenta"></strong>
+    <button id="copiar" type="button">Copiar resultados</button>
+  </section>
+  <section id="lista"></section>
+  <script src="flyers.js"></script>
+</body>
+</html>

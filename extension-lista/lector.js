@@ -1,0 +1,339 @@
+"use strict";
+(() => {
+  // src/ocr/precios.ts
+  var MONTO = String.raw`\d{1,3}(?:[.,]\d{3}){1,3}(?![\d])|\d{1,2}(?:[ \u00a0]\d{3}){2}(?![\d])|\d{1,3}[ \u00a0]\d{3}(?![\d])|\d{2,9}`;
+  var SIMBOLO = String.raw`U\$S|USD|US\$|u\$s|us\$|\$`;
+  var REGEX_DELANTE = new RegExp(String.raw`(${SIMBOLO})[ \t ]*(${MONTO})(?:[.,]\d{1,2})?`, "gi");
+  var REGEX_DETRAS = new RegExp(String.raw`(?<![\d.,])(${MONTO})[ \t ]*(${SIMBOLO})`, "gi");
+  function aNumero(monto) {
+    return Number(monto.replace(/[.,\s ]/g, ""));
+  }
+  function leerPrecios(texto) {
+    const vistos = /* @__PURE__ */ new Set();
+    const precios = [];
+    const tipoSegunContexto = (texto2, indice) => {
+      const inicio = texto2.lastIndexOf("\n", indice - 1) + 1;
+      const fin = texto2.indexOf("\n", indice);
+      const linea = texto2.slice(inicio, fin === -1 ? void 0 : fin);
+      const anterior = texto2.slice(texto2.lastIndexOf("\n", Math.max(0, inicio - 2)) + 1, inicio);
+      const aqui = linea.toLowerCase();
+      const arriba = anterior.toLowerCase();
+      if (/cuotas?\b|\bx\s?\d{1,2}\b|\/\s?mes|por mes/.test(aqui)) return "cuota";
+      if (/sin impuestos/.test(aqui + " " + arriba)) return "sin-impuestos";
+      if (/otra opci[oó]n|opci[oó]n de compra|mejor precio/.test(aqui + " " + arriba)) return "otra-opcion";
+      return "base";
+    };
+    const agregar = (crudo, simbolo, monto, indice) => {
+      const valor = aNumero(monto);
+      if (!Number.isFinite(valor) || valor <= 0) return;
+      const moneda = simbolo === "$" ? "ARS" : "USD";
+      const clave = `${moneda}:${valor}`;
+      if (vistos.has(clave)) return;
+      vistos.add(clave);
+      precios.push({
+        tipo: tipoSegunContexto(texto, indice),
+        texto: crudo.trim(),
+        valor,
+        moneda,
+        // En Argentina un "$" con menos de 10.000 es raro para consolas: probablemente son dólares.
+        posibleDolares: moneda === "ARS" && valor < 1e4
+      });
+    };
+    for (const m of texto.matchAll(REGEX_DELANTE)) agregar(m[0], m[1].toUpperCase().replace(/\s/g, ""), m[2], m.index ?? 0);
+    for (const m of texto.matchAll(REGEX_DETRAS)) agregar(m[0], m[2].toUpperCase(), m[1], m.index ?? 0);
+    const porPrivado = /por\s+privado|al\s+privado|consult(?:a|ar|á)\b|\bMD\b|mensaje\s+directo|escrib(?:í|i|ime)/i.test(texto);
+    precios.sort((a, b) => texto.indexOf(a.texto) - texto.indexOf(b.texto));
+    const base = precios.find((p) => p.tipo === "base") ?? null;
+    return { precios, base, porPrivado };
+  }
+
+  // src/identificador/consolas.ts
+  var sinAcentos = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  var EXCLUSIONES = [
+    [/\b(funda|case|carcasa|skin|vinilo|soporte|base de carga|estacion de carga|cargador|cable|hdmi|tarjeta de memoria|ssd|disco rigido)\b/, "accesorio"],
+    [/\b(headset|auricular(?:es)?|camara|vr2?|lentes|volante|teclado|mouse)\b/, "accesorio"],
+    [/\b(joystick|joystics|control(?:ador)?(?: inalambrico)?|mando|dualsense|dualshock|gamepad)\b(?!.*\b(?:consola|console)\b)/, "joystick/control suelto"],
+    [/\b(solo caja|caja vacia|solo la caja|sin consola|para repuesto|repuestos?|para reparar|no funciona|no enciende|defectuos[ao])\b/, "caja vac\xEDa / repuesto / con fallas"],
+    [/\b(juego|juegos|disco de juego|cd)\s+(?:de |para |del )?(?:ps5|ps4|playstation|xbox|switch|nintendo)\b(?!.*\bconsola\b)/, "juego suelto"],
+    [/^\s*(?:juego|videojuego)\b/, "juego suelto"]
+  ];
+  var JUEGOS = [
+    [/astro\s?bot/, "astro-bot"],
+    [/gran turismo(?: 7)?|\bgt\s?7\b/, "gran-turismo-7"],
+    [/fortnite/, "fortnite"],
+    [/spider-?man|spiderman/, "spider-man"],
+    [/god of war/, "god-of-war"],
+    [/call of duty|\bcod\b/, "call-of-duty"],
+    [/ea sports fc|\bfc ?2\d\b|fifa/, "ea-fc"],
+    [/mortal kombat/, "mortal-kombat"],
+    [/hogwarts/, "hogwarts-legacy"],
+    [/mario kart/, "mario-kart"],
+    [/zelda/, "zelda"],
+    [/pokemon/, "pokemon"],
+    [/forza/, "forza"],
+    [/minecraft/, "minecraft"],
+    [/diablo/, "diablo"]
+  ];
+  var PISTAS_PAQUETE = /(\+|\bcon\b.*\bjuegos?\b|\bincluye\b|\bcombo\b|\bbundle\b|\bpack\b|\bpaquete\b|\bjuegos?\b)/;
+  function identificar(tituloOriginal) {
+    const t = sinAcentos(tituloOriginal).replace(/\s+/g, " ").trim();
+    const ficha = {
+      esConsola: false,
+      excluidoPor: null,
+      familia: null,
+      modelo: null,
+      edicion: null,
+      capacidad: null,
+      paquete: [],
+      paqueteNoReconocido: false,
+      estado: null,
+      gradoUsado: null
+    };
+    if (/\bswitch\s?2\b/.test(t)) ficha.familia = "switch2";
+    else if (/\b(?:nintendo )?switch\b/.test(t)) ficha.familia = "switch";
+    else if (/\b(?:ps5|ps 5|playstation ?5|play ?station ?5)\b/.test(t)) ficha.familia = "ps5";
+    else if (/\bxbox\b.*\bseries\b|\bxbox series\b|\bseries [xs]\b/.test(t)) ficha.familia = "xbox-series";
+    for (const [regex, motivo] of EXCLUSIONES) {
+      const m2 = regex.exec(t);
+      if (m2) {
+        if (motivo === "joystick/control suelto" && /(\+|\bcon\b|\bincluye\b|\by\b)\s*(\d+\s*)?$/.test(t.slice(0, m2.index))) continue;
+        ficha.excluidoPor = motivo;
+        return ficha;
+      }
+    }
+    if (!ficha.familia) {
+      ficha.excluidoPor = "no se reconoce una consola";
+      return ficha;
+    }
+    ficha.esConsola = true;
+    if (ficha.familia === "ps5") {
+      if (/\bpro\b/.test(t)) ficha.modelo = "pro";
+      else if (/\bslim\b/.test(t)) ficha.modelo = "slim";
+      else if (/\bstandard\b.*\b(?:fat|original)\b|\boriginal\b/.test(t)) ficha.modelo = "original";
+    } else if (ficha.familia === "xbox-series") {
+      if (/\bseries x\b|\bx\b/.test(t)) ficha.modelo = "x";
+      else if (/\bseries s\b|\bs\b/.test(t)) ficha.modelo = "s";
+    } else if (ficha.familia === "switch") {
+      if (/\boled\b/.test(t)) ficha.modelo = "oled";
+      else if (/\blite\b/.test(t)) ficha.modelo = "lite";
+      else ficha.modelo = "standard";
+    }
+    if (/\b(digital|digital edition|sin lector|sin disco)\b/.test(t)) ficha.edicion = "digital";
+    else if (/\b(con lector|con disco|disc edition|edicion con disco|lectora|standard disc)\b/.test(t)) ficha.edicion = "disco";
+    else if (/\bstandard\b/.test(t) && ficha.familia === "ps5") ficha.edicion = "disco";
+    const cap = t.match(/\b(\d{3,4})\s?gb\b|\b(\d)\s?tb\b/);
+    if (cap) ficha.capacidad = cap[1] ? `${cap[1]}gb` : `${cap[2]}tb`;
+    if (/\b(reacondicionad[ao]|refurbished|reacondicionada)\b/.test(t)) ficha.estado = "reacondicionado";
+    else if (/\b(usad[ao]|segunda mano|impecable|como nueva?|poco uso|\d+ meses? de uso)\b/.test(t)) ficha.estado = "usado";
+    else if (/\b(nuev[ao]|sellad[ao]|0 ?km|cerrad[ao])\b/.test(t)) ficha.estado = "nuevo";
+    if (/\b(detalles?|falla[s]?|rayon(?:es)?|rota|roto|reparad[ao]|piezas cambiadas|sin garantia de funcionamiento|desgaste fuerte|golpe[s]?|fisura)\b/.test(t)) ficha.gradoUsado = "con-detalles";
+    else if (/\b(como nuev[ao]|impecable|con caja|caja original|poco uso|\d+ meses? de uso|casi nuev[ao])\b/.test(t)) ficha.gradoUsado = "como-nuevo";
+    else if (/\b(buen estado|muy buen estado|funciona perfecto|funciona bien|marcas? de uso|detalles? esteticos? minimos?)\b/.test(t)) ficha.gradoUsado = "buen-estado";
+    const encontrados = /* @__PURE__ */ new Set();
+    let resto = t;
+    for (const [regex, nombre] of JUEGOS) {
+      if (regex.test(t)) {
+        encontrados.add(nombre);
+        resto = resto.replace(regex, " ");
+      }
+    }
+    ficha.paquete = [...encontrados].sort();
+    const m = resto.match(/(?:\+|\bincluye\b|\bcon\b|\bcombo\b|\bbundle\b)\s*(.+)$/);
+    if (m) {
+      const cola = m[1].replace(/\b(?:1|2|3|\d+)\s?(?:tb|gb)\b/g, " ").replace(/\b(?:joystick|control(?:es)?|mando|dualsense|consola|console|digital|disco|lector|slim|pro|standard|edition|nuev[ao]|usad[ao]|sellad[ao]|impecable|reacondicionad[ao]|como|estado|buen|muy|detalles?|caja|uso|poco|casi|meses|mes|perfecto|funciona|bien|marcas?|garantia|envio|gratis|oficial|original|en|cuotas?|sin|interes|de|la|el|y|e|o|con|para|un|una|incluye|juegos?|ps5|playstation|5|xbox|series|x|s|nintendo|switch)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+      if (cola.length >= 3) ficha.paqueteNoReconocido = true;
+    }
+    if (!ficha.paqueteNoReconocido && ficha.paquete.length === 0 && PISTAS_PAQUETE.test(t) && /\bjuegos?\b|\bcombo\b|\bbundle\b|\bpack\b/.test(t)) {
+      ficha.paqueteNoReconocido = true;
+    }
+    return ficha;
+  }
+
+  // src/lector/lector.ts
+  function detectarSitio(url) {
+    let host = "", ruta = "";
+    try {
+      const u = new URL(url);
+      host = u.hostname.toLowerCase();
+      ruta = u.pathname;
+    } catch {
+      return "otro";
+    }
+    if (host.endsWith("instagram.com")) return "instagram";
+    if (host.endsWith("facebook.com") && ruta.includes("/marketplace")) return "marketplace";
+    if (host.includes("mercadolibre.")) return "mercado-libre";
+    if (host.endsWith("fravega.com")) return "fravega";
+    if (host.endsWith("megatone.net")) return "megatone";
+    return "otro";
+  }
+  function nodosJsonLd(doc) {
+    const salida = [];
+    const visitar = (n) => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) {
+        n.forEach(visitar);
+        return;
+      }
+      salida.push(n);
+      if (n["@graph"]) visitar(n["@graph"]);
+    };
+    doc.querySelectorAll('script[type="application/ld+json"]').forEach((s) => {
+      try {
+        visitar(JSON.parse(s.textContent ?? ""));
+      } catch {
+      }
+    });
+    return salida;
+  }
+  var esTipo = (n, tipo) => [].concat(n?.["@type"] ?? []).some((t) => String(t).toLowerCase() === tipo.toLowerCase());
+  function ofertaDe(producto) {
+    const o = producto?.offers;
+    if (!o) return null;
+    const lista = Array.isArray(o) ? o : [o];
+    return lista.find((x) => x?.price != null || x?.lowPrice != null) ?? null;
+  }
+  function aNumero2(v) {
+    if (typeof v === "number") return Number.isFinite(v) && v > 0 ? v : null;
+    if (typeof v !== "string") return null;
+    let t = v.trim().replace(/[^\d.,]/g, "");
+    if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+    else if (/\.\d{1,2}$/.test(t) && !/\.\d{3}/.test(t)) {
+    } else t = t.replace(/[.,]/g, "");
+    const n = Number(t);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  var MONEDAS = { ARS: "ARS", USD: "USD", U$S: "USD", US$: "USD" };
+  function fechaRelativa(texto, ahora) {
+    const t = texto.toLowerCase();
+    const m = t.match(/hace\s+(\d+|una?|unos?|un par de)\s*(minutos?|horas?|d[ií]as?|semanas?|meses|mes|a[ñn]os?)/);
+    if (!m) {
+      if (/\bayer\b/.test(t)) return { iso: dia(ahora, -1), aproximada: true };
+      return null;
+    }
+    const n = /^\d+$/.test(m[1]) ? Number(m[1]) : 1;
+    const u = m[2];
+    const dias = u.startsWith("minuto") || u.startsWith("hora") ? 0 : u.startsWith("d") ? n : u.startsWith("semana") ? 7 * n : u.startsWith("mes") ? 30 * n : 365 * n;
+    return { iso: dia(ahora, -dias), aproximada: true };
+  }
+  function dia(base, delta) {
+    const d = new Date(base.getTime() + delta * 864e5);
+    return d.toISOString().slice(0, 10);
+  }
+  var EN_LINEA = /* @__PURE__ */ new Set(["A", "B", "I", "U", "EM", "STRONG", "SPAN", "SMALL", "SUP", "SUB", "MARK", "ABBR", "LABEL", "FONT"]);
+  var IGNORAR = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "HEAD"]);
+  function textoPlano(desde, doc, max) {
+    const salida = [];
+    let largo = 0;
+    const raiz = doc.body;
+    if (!raiz) return "";
+    const caminar = (n, activo) => {
+      for (const hijo of Array.from(n.childNodes)) {
+        if (largo >= max) return activo;
+        if (!activo) {
+          if (hijo === desde) {
+            activo = true;
+            continue;
+          }
+          if (hijo.contains(desde)) {
+            activo = caminar(hijo, false);
+            continue;
+          }
+          continue;
+        }
+        if (hijo.nodeType === 3) {
+          const t = (hijo.textContent ?? "").replace(/\s+/g, " ");
+          salida.push(t);
+          largo += t.length;
+          continue;
+        }
+        if (hijo.nodeType !== 1) continue;
+        const el = hijo;
+        if (IGNORAR.has(el.tagName.toUpperCase())) continue;
+        const bloque = !EN_LINEA.has(el.tagName.toUpperCase());
+        if (bloque) salida.push("\n");
+        activo = caminar(el, true) || activo;
+        if (bloque) salida.push("\n");
+      }
+      return activo;
+    };
+    caminar(raiz, desde === null);
+    return salida.join("").replace(/[ \t]*\n[ \t\n]*/g, "\n").trim().slice(0, max);
+  }
+  function textoVisible(doc, max = 6e3) {
+    return textoPlano(null, doc, max);
+  }
+  function textoDespuesDelTitulo(doc, max = 1500) {
+    const h1 = doc.querySelector("h1");
+    if (!h1) return null;
+    return textoPlano(h1, doc, max);
+  }
+  function leerPagina(doc, url, ahora = /* @__PURE__ */ new Date()) {
+    const sitio = detectarSitio(url);
+    const avisos = [];
+    const nodos = nodosJsonLd(doc);
+    const producto = nodos.find((n) => esTipo(n, "Product")) ?? null;
+    const oferta = ofertaDe(producto);
+    const meta = (nombre) => doc.querySelector(`meta[property="${nombre}"], meta[name="${nombre}"], meta[itemprop="${nombre}"]`)?.getAttribute("content") ?? null;
+    const titulo = typeof producto?.name === "string" && producto.name.trim() || meta("og:title") || doc.querySelector("h1")?.textContent?.trim() || doc.title?.trim() || null;
+    let precio = null;
+    const monedaDe = (c) => MONEDAS[String(c ?? "ARS").toUpperCase()] ?? "ARS";
+    const jp = aNumero2(oferta?.price ?? oferta?.lowPrice);
+    if (jp !== null) {
+      const moneda = monedaDe(oferta.priceCurrency);
+      precio = { valor: jp, moneda, texto: String(oferta.price ?? oferta.lowPrice), origen: "json-ld", posibleDolares: false };
+    }
+    if (!precio) {
+      const mp = aNumero2(meta("product:price:amount") ?? meta("og:price:amount") ?? meta("price"));
+      if (mp !== null) {
+        const moneda = monedaDe(meta("product:price:currency") ?? meta("og:price:currency") ?? meta("priceCurrency"));
+        precio = { valor: mp, moneda, texto: String(mp), origen: "meta", posibleDolares: false };
+      }
+    }
+    if (!precio) {
+      const cerca2 = textoDespuesDelTitulo(doc);
+      const l = cerca2 ? leerPrecios(cerca2) : null;
+      if (l?.base) precio = { valor: l.base.valor, moneda: l.base.moneda, texto: l.base.texto, origen: "cerca-del-titulo", posibleDolares: l.base.posibleDolares };
+    }
+    const texto = textoVisible(doc);
+    if (!precio) {
+      const l = leerPrecios(texto);
+      if (l.base) precio = { valor: l.base.valor, moneda: l.base.moneda, texto: l.base.texto, origen: "texto", posibleDolares: l.base.posibleDolares };
+    }
+    if (precio && precio.origen !== "json-ld" && precio.origen !== "meta") avisos.push("precio sacado del texto de la p\xE1gina (menos confiable)");
+    if (precio?.posibleDolares) avisos.push("monto bajo con $: podr\xEDan ser d\xF3lares; confirmar");
+    if (!precio && /por\s+privado|consult(?:a|ar|á)\b/i.test(texto)) avisos.push('dice "por privado" / consultar: no hay precio');
+    let estado = null;
+    const cond = String(oferta?.itemCondition ?? producto?.itemCondition ?? "").toLowerCase();
+    if (cond.includes("new")) estado = { valor: "nuevo", origen: "json-ld" };
+    else if (cond.includes("refurb")) estado = { valor: "reacondicionado", origen: "json-ld" };
+    else if (cond.includes("used")) estado = { valor: "usado", origen: "json-ld" };
+    if (!estado) {
+      const m = texto.match(/Condici\S{1,3}n\s*[:\n]?\s*(Nuevo|Usado|Reacondicionado)/i);
+      if (m) estado = { valor: m[1].toLowerCase(), origen: "texto de la p\xE1gina" };
+    }
+    if (!estado && titulo) {
+      const e = identificar(titulo).estado;
+      if (e) estado = { valor: e, origen: "t\xEDtulo" };
+    }
+    if (!estado && (sitio === "fravega" || sitio === "megatone")) {
+      estado = { valor: "nuevo", origen: "supuesto: tienda grande" };
+      avisos.push("estado supuesto (tienda grande): no figuraba en la p\xE1gina");
+    }
+    let fecha = null;
+    const iso = producto?.datePublished ?? meta("article:published_time") ?? doc.querySelector("time[datetime]")?.getAttribute("datetime");
+    if (iso && !Number.isNaN(Date.parse(iso))) fecha = { iso: iso.slice(0, 10), aproximada: false, origen: "dato de la p\xE1gina" };
+    if (!fecha) {
+      const r = fechaRelativa(texto, ahora);
+      if (r) fecha = { ...r, origen: "texto relativo" };
+    }
+    if (!fecha && (sitio === "instagram" || sitio === "marketplace")) avisos.push("no se pudo leer la fecha (en redes se exige menos de 30 d\xEDas)");
+    const disp = String(oferta?.availability ?? "").toLowerCase();
+    const cerca = (textoDespuesDelTitulo(doc, 800) ?? texto.slice(0, 800)).toLowerCase();
+    const sinStock = /outofstock|soldout|discontinued/.test(disp) || /\bagotado\b|sin stock|no disponible para tu ubicaci/.test(cerca);
+    const vendida = /\bvendid[oa]\b|ya no est[aá] disponible/.test(cerca);
+    return { sitio, url, titulo, precio, estado, fecha, sinStock, vendida, avisos };
+  }
+
+  // src/lector/inyectado.ts
+  window.__pjLectura = leerPagina(document, location.href);
+})();

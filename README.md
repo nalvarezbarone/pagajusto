@@ -15,3 +15,6 @@ npm test          # pruebas automáticas del cálculo
 **Chrome:** `chrome://extensions` → activar "Modo de desarrollador" (arriba a la derecha) → "Cargar descomprimida" → elegir la carpeta `dist`.
 **Edge:** `edge://extensions` → activar "Modo de desarrollador" (barra lateral) → "Cargar extracción" → elegir la carpeta `dist`.
 Después, tocá el ícono de rompecabezas y fijá "Precio Justo" para verlo en la barra. Al cambiar el código: `npm run build` y botón "Recargar" en la tarjeta de la extensión.
+
+## Sin instalar nada (carpeta ya armada)
+La carpeta **`extension-lista/`** es la extensión ya compilada. Se carga directo en `chrome://extensions` (Modo de desarrollador → Cargar descomprimida). Se actualiza en cada entrega; si instalás Node.js podés armarla vos con `npm run build` (queda en `dist/`).
