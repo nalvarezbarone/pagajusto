@@ -68,4 +68,12 @@ describe("leerPrecios", () => {
     expect(r.base?.valor).toBe(1000000);
     expect(r.precios[1].tipo).toBe("sin-impuestos");
   });
+  it("REGRESIÓN real: '$1 000 000' con espacios es un millón", () => {
+    expect(leerPrecios("$1 000 000").precios[0].valor).toBe(1000000);
+    expect(leerPrecios("$ 2 099 999").precios[0].valor).toBe(2099999);
+    expect(leerPrecios("$12 600 000").precios[0].valor).toBe(12600000);
+  });
+  it("'$950 000 510' (texto pegado) no se convierte en 950 millones", () => {
+    expect(leerPrecios("$950 000 510").precios.map((p) => p.valor)).not.toContain(950000510);
+  });
 });

@@ -137,7 +137,7 @@ async function variantes(archivo: File): Promise<Blob[]> {
   return resultado;
 }
 
-const ETIQUETA_TIPO = { base: "", cuota: "cuota", "otra-opcion": "otra opción de compra", "sin-impuestos": "sin impuestos" } as const;
+const ETIQUETA_TIPO = { base: "otro número", cuota: "cuota", "otra-opcion": "otra opción de compra", "sin-impuestos": "sin impuestos" } as const;
 
 /** Primero el precio base, después los demás con su etiqueta. */
 function etiquetar(l: ReturnType<typeof leerPrecios>): string[] {

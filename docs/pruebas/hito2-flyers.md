@@ -19,3 +19,12 @@ Fecha: 16/11/2026. Hecha por el dueño con la **versión vieja** del lector (ant
 **Conclusión provisoria:** no hay resultado válido todavía. Los números de esta ronda no sirven para decidir porque se midieron con la versión vieja y dos "bien" eran en realidad errores.
 **Pendiente:** volver a arrastrar las mismas imágenes con la versión nueva y decidir.
 **Observación:** los dos flyers con precio en dólares sin la palabra "dólares" (559$, 655$) tienen aspecto de no ser de Argentina; no está claro que representen el caso de uso.
+
+## Ronda 2 (versión nueva, 8 imágenes distintas, sin marcar por el dueño)
+
+Revisión de Claude (no del dueño):
+- ✔ base correcta: Mercado Libre $2.099.999 (dos capturas del mismo producto), $950.000, flyer 559$ (detectado, marcado "¿dólares?").
+- ✘ $1.000.000 leído como 1000: **error introducido por Claude al arreglar "950 000 510"**. Corregido con prueba automática; falta reprobar con la imagen.
+- ✘ flyer 655$: el OCR no lo lee.
+- ? captura de $650 y la "images (3)" (1220 / $1.220.000, "por privado"): no se sabe cuál es el precio real; el dueño debe indicarlo.
+- Mejor caso posible tras la corrección: ~5 a 6 de 7 publicaciones distintas bien. **No llega a 7 de 10 y no hay 10 imágenes.**

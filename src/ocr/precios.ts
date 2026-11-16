@@ -21,7 +21,9 @@ export interface ResultadoLectura {
 
 // Un monto en UNA sola línea: "1.869.999", "950 000", "950,000", "1869999", "559".
 // Los miles solo se separan con punto, coma o UN espacio, y nunca saltando de línea.
-const MONTO = String.raw`\d{1,3}(?:[.,]\d{3}){1,3}(?![\d])|\d{1,3}[  ]\d{3}(?![\d])|\d{2,9}`;
+// Miles con espacio: "950 000" (un grupo) o "1 000 000" / "12 000 000" (dos grupos, solo si empieza con 1 o 2 dígitos).
+// Con 3 dígitos adelante y dos grupos ("950 000 510") es casi seguro texto pegado de otra línea: no se une.
+const MONTO = String.raw`\d{1,3}(?:[.,]\d{3}){1,3}(?![\d])|\d{1,2}(?:[ \u00a0]\d{3}){2}(?![\d])|\d{1,3}[ \u00a0]\d{3}(?![\d])|\d{2,9}`;
 const SIMBOLO = String.raw`U\$S|USD|US\$|u\$s|us\$|\$`;
 // "$559", "$ 559", "USD 559"
 const REGEX_DELANTE = new RegExp(String.raw`(${SIMBOLO})[ \t ]*(${MONTO})(?:[.,]\d{1,2})?`, "gi");
