@@ -32,7 +32,12 @@
   <section id="resumen" hidden></section>
   <section id="fuentes-detalle"></section>
   <section id="calculo" hidden></section>
-  <section id="copiar-caja" hidden><button id="copiar-resumen" type="button" class="primario">Copiar resumen de resultados (para pegar en el chat)</button> <span id="resumen-msg" class="chico"></span></section>
+  <section id="copiar-caja" class="caja" hidden>
+    <h2 style="font-size:16px;margin:0 0 8px">👉 Esto es lo que tenés que pasarme</h2>
+    <button id="copiar-resumen" type="button" class="primario">Copiar resumen de resultados</button> <span id="resumen-msg" class="chico"></span>
+    <p class="chico">Si el botón no copia, hacé clic en el cuadro de abajo, apretá Ctrl+A (o Cmd+A en Mac) y después Ctrl+C (o Cmd+C).</p>
+    <textarea id="resumen-texto" readonly rows="14" style="width:100%;font:12px ui-monospace,Menlo,monospace"></textarea>
+  </section>
   <script src="fuentes.js"></script>
 </body>
 </html>

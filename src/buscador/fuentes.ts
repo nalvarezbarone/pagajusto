@@ -56,7 +56,7 @@ $("buscar").addEventListener("click", async () => {
     <div class="fuente"><b>${esc(m.fuente.nombre)}</b> — <span class="${m.ok ? "ok" : "mal"}">${m.ok ? "leyó " + m.items.length + " productos" : "no se pudo leer"}</span>
       <div class="chico">${esc(m.url)}<br>${m.status !== undefined ? "HTTP " + m.status + " · " : ""}${m.bytes !== undefined ? (m.bytes / 1024).toFixed(0) + " KB · " : ""}${(m.ms / 1000).toFixed(1)} s${m.extraccion?.capa ? " · capa usada: " + esc(m.extraccion.capa) : ""}${m.reintentoEnPestana ? "<br><b>Se reintentó en una ventana chica</b> (la consulta directa no trajo productos)" : ""}${m.urlFinal && m.urlFinal !== m.url ? "<br>URL final: " + esc(m.urlFinal) : ""}${m.motivo ? `<br><span class="mal">Motivo: ${esc(m.motivo)}</span>` : ""}
       ${m.extraccion ? "<br>Productos por capa: " + esc(JSON.stringify(m.extraccion.probadas)) : ""}</div>
-      ${m.html ? `<button type="button" class="diag" data-f="${m.fuente.id}">Copiar diagnóstico de esta fuente</button> <span class="chico" id="dm-${m.fuente.id}"></span>` : ""}
+      ${m.html ? `<details class="tecnico"><summary class="chico">Diagnóstico técnico (solo si algo falla)</summary><button type="button" class="diag" data-f="${m.fuente.id}">Copiar diagnóstico de esta fuente</button> <span class="chico" id="dm-${m.fuente.id}"></span></details>` : ""}
       ${m.items.length ? `<details><summary>Ver los primeros productos</summary><table>${m.items.slice(0, 8).map((i) => `<tr><td>${esc(i.titulo.slice(0, 80))}</td><td>${i.moneda === "USD" ? "USD " + i.precio : formatoPesos(i.precio)}</td></tr>`).join("")}</table></details>` : ""}
     </div>`).join("");
 
@@ -72,6 +72,9 @@ $("buscar").addEventListener("click", async () => {
   const r = calcular(publicaciones, { objetivo: ficha, hoy: new Date().toISOString().slice(0, 10), cotizacionDolar: null, estadoBuscado: estado });
   ultimoResumen = armarResumen($<HTMLInputElement>("producto").value, estado, total, !!guardada, mediciones, r);
   $("copiar-caja").hidden = false;
+  const area = $<HTMLTextAreaElement>("resumen-texto");
+  area.value = ultimoResumen;
+  $("resumen-msg").textContent = "";
   const caja = $("calculo");
   caja.hidden = false;
   const motivos = new Map<string, number>();
