@@ -246,3 +246,4 @@ document.getElementById("diagnostico")!.addEventListener("click", async () => {
     msg.textContent = "Copiado. Pegalo en el chat. Ojo: puede incluir títulos y precios de lo que estás mirando; revisalo antes de compartir.";
   } catch (e) { msg.textContent = String((e as Error).message ?? e); }
 });
+document.getElementById("abrir-fuentes")!.addEventListener("click", () => { void chrome.tabs.create({ url: chrome.runtime.getURL("fuentes.html") }); });

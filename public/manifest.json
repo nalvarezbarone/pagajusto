@@ -28,5 +28,12 @@
   "host_permissions": [
     "https://dolarapi.com/*",
     "https://api.bluelytics.com.ar/*"
+  ],
+  "optional_host_permissions": [
+    "https://listado.mercadolibre.com.ar/*",
+    "https://www.mercadolibre.com.ar/*",
+    "https://www.fravega.com/*",
+    "https://www.megatone.net/*",
+    "https://www.hardgamers.com.ar/*"
   ]
 }

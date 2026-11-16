@@ -1,0 +1,69 @@
+import { aPublicaciones, consultaDeFicha, consultarTodas, FUENTES, type Modo } from "./buscador";
+import { calcular } from "../calculo/filtro";
+import { formatoPesos } from "../calculo/calculo";
+import { identificar } from "../identificador/consolas";
+import { almacenChrome, crearCache, TTL_RESULTADOS_MS } from "../cache/cache";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const esc = (s: string) => { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; };
+const cache = crearCache(almacenChrome);
+
+// Casillas para elegir qué fuentes consultar
+const cont = $("fuentes");
+for (const f of FUENTES) {
+  const l = document.createElement("label");
+  l.innerHTML = `<input type="checkbox" value="${f.id}" ${f.secundaria ? "" : "checked"}> ${esc(f.nombre)}`;
+  cont.appendChild(l);
+}
+
+$("buscar").addEventListener("click", async () => {
+  const estado = $<HTMLSelectElement>("estado").value as "nuevo" | "usado";
+  const modo = $<HTMLSelectElement>("modo").value as Modo;
+  const elegidas = FUENTES.filter((f) => cont.querySelector<HTMLInputElement>(`input[value="${f.id}"]`)!.checked);
+  const ficha = identificar($<HTMLInputElement>("producto").value);
+  const consulta = consultaDeFicha(ficha);
+  if (!ficha.esConsola || !consulta) { $("estado-busqueda").textContent = "No reconocí una consola en ese título."; return; }
+
+  // Permisos de sitio: se piden ahora, con tu clic (no al instalar).
+  const origenes = [...new Set(elegidas.flatMap((f) => f.origenes))];
+  $("estado-busqueda").textContent = "Pidiendo permiso…";
+  const concedido = await chrome.permissions.request({ origins: origenes });
+  if (!concedido) { $("estado-busqueda").textContent = "No diste el permiso: no se consultó nada."; return; }
+
+  $("estado-busqueda").textContent = `Buscando "${consulta}"…`;
+  const t0 = performance.now();
+  const clave = `busqueda:${modo}:${consulta}:${elegidas.map((f) => f.id).join(",")}`;
+  const guardada = await cache.leer<{ mediciones: Awaited<ReturnType<typeof consultarTodas>> }>(clave, TTL_RESULTADOS_MS);
+  const mediciones = guardada?.mediciones ?? (await consultarTodas(elegidas, consulta, modo));
+  if (!guardada) await cache.guardar(clave, { mediciones: mediciones.map((m) => ({ ...m, fuente: { ...m.fuente, url: undefined } })) as never });
+  const total = (performance.now() - t0) / 1000;
+  $("estado-busqueda").textContent = guardada ? "Resultado desde caché (24 h)." : "Listo.";
+
+  // ---- Resumen de tiempos
+  const resumen = $("resumen");
+  resumen.hidden = false;
+  resumen.innerHTML = `<b>Tiempo total: <span class="${total <= 10 ? "ok" : "mal"}">${total.toFixed(1)} s</span></b> (criterio: 10 s o menos)${guardada ? " · desde caché" : ""}<br>
+    ${mediciones.map((m) => `${esc(m.fuente.nombre)}: <span class="${m.ok ? "ok" : "mal"}">${m.ok ? m.items.length + " productos" : "falló"}</span> en ${(m.ms / 1000).toFixed(1)} s`).join(" · ")}`;
+
+  // ---- Detalle por fuente (lo que necesito para depurar)
+  $("fuentes-detalle").innerHTML = mediciones.map((m) => `
+    <div class="fuente"><b>${esc(m.fuente.nombre)}</b> — <span class="${m.ok ? "ok" : "mal"}">${m.ok ? "leyó " + m.items.length + " productos" : "no se pudo leer"}</span>
+      <div class="chico">${esc(m.url)}<br>${m.status !== undefined ? "HTTP " + m.status + " · " : ""}${m.bytes !== undefined ? (m.bytes / 1024).toFixed(0) + " KB · " : ""}${(m.ms / 1000).toFixed(1)} s${m.extraccion?.capa ? " · capa usada: " + esc(m.extraccion.capa) : ""}${m.motivo ? `<br><span class="mal">Motivo: ${esc(m.motivo)}</span>` : ""}
+      ${m.extraccion ? "<br>Productos por capa: " + esc(JSON.stringify(m.extraccion.probadas)) : ""}</div>
+      ${m.items.length ? `<details><summary>Ver los primeros productos</summary><table>${m.items.slice(0, 8).map((i) => `<tr><td>${esc(i.titulo.slice(0, 80))}</td><td>${i.moneda === "USD" ? "USD " + i.precio : formatoPesos(i.precio)}</td></tr>`).join("")}</table></details>` : ""}
+    </div>`).join("");
+
+  // ---- Cálculo con el pipeline real
+  const publicaciones = mediciones.flatMap(aPublicaciones);
+  const r = calcular(publicaciones, { objetivo: ficha, hoy: new Date().toISOString().slice(0, 10), cotizacionDolar: null, estadoBuscado: estado });
+  const caja = $("calculo");
+  caja.hidden = false;
+  const motivos = new Map<string, number>();
+  r.descartadas.forEach((d) => motivos.set(d.motivo, (motivos.get(d.motivo) ?? 0) + 1));
+  caja.innerHTML = `<b>Resultado del cálculo (${estado})</b><br>
+    ${r.medianaGeneral ? `Precio justo: <b>${formatoPesos(r.medianaGeneral)}</b>` : `<span class="amarillo">Sin número: hay ${r.cantidad} precios comparables (hacen falta 3 o más)</span>`}
+    · basado en ${r.cantidad} precios · confianza: ${r.confianza}
+    <details open><summary>Precios usados (${r.usadas.length})</summary><table>${r.usadas.map((u) => `<tr><td>${esc(u.publicacion.titulo.slice(0, 70))}</td><td>${esc(u.publicacion.fuente)}</td><td>${formatoPesos(u.precioPesos)}</td></tr>`).join("")}</table></details>
+    <details><summary>Descartados por motivo</summary><table>${[...motivos].sort((a, b) => b[1] - a[1]).map(([mo, n]) => `<tr><td>${n}</td><td>${esc(mo)}</td></tr>`).join("")}</table></details>
+    <p class="chico">Dispersión (mínimo–máximo de los usados): ${r.usadas.length ? formatoPesos(Math.min(...r.usadas.map((u) => u.precioPesos))) + " – " + formatoPesos(Math.max(...r.usadas.map((u) => u.precioPesos))) : "—"}</p>`;
+});

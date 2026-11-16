@@ -1,0 +1,607 @@
+"use strict";
+(() => {
+  // src/identificador/consolas.ts
+  var sinAcentos = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  var EXCLUSIONES = [
+    [/\b(funda|case|carcasa|skin|vinilo|soporte|base de carga|estacion de carga|cargador|cable|hdmi|tarjeta de memoria|ssd|disco rigido)\b/, "accesorio"],
+    [/\b(headset|auricular(?:es)?|camara|vr2?|lentes|volante|teclado|mouse)\b/, "accesorio"],
+    [/\b(joystick|joystics|control(?:ador)?(?: inalambrico)?|mando|dualsense|dualshock|gamepad)\b(?!.*\b(?:consola|console)\b)/, "joystick/control suelto"],
+    [/\b(solo caja|caja vacia|solo la caja|sin consola|para repuesto|repuestos?|para reparar|no funciona|no enciende|defectuos[ao])\b/, "caja vac\xEDa / repuesto / con fallas"],
+    [/\b(juego|juegos|disco de juego|cd)\s+(?:de |para |del )?(?:ps5|ps4|playstation|xbox|switch|nintendo)\b(?!.*\bconsola\b)/, "juego suelto"],
+    [/^\s*(?:juego|videojuego)\b/, "juego suelto"]
+  ];
+  var JUEGOS = [
+    [/astro\s?bot/, "astro-bot"],
+    [/gran turismo(?: 7)?|\bgt\s?7\b/, "gran-turismo-7"],
+    [/fortnite/, "fortnite"],
+    [/spider-?man|spiderman/, "spider-man"],
+    [/god of war/, "god-of-war"],
+    [/call of duty|\bcod\b/, "call-of-duty"],
+    [/ea sports fc|\bfc ?2\d\b|fifa/, "ea-fc"],
+    [/mortal kombat/, "mortal-kombat"],
+    [/hogwarts/, "hogwarts-legacy"],
+    [/mario kart/, "mario-kart"],
+    [/zelda/, "zelda"],
+    [/pokemon/, "pokemon"],
+    [/forza/, "forza"],
+    [/minecraft/, "minecraft"],
+    [/diablo/, "diablo"]
+  ];
+  var PISTAS_PAQUETE = /(\+|\bcon\b.*\bjuegos?\b|\bincluye\b|\bcombo\b|\bbundle\b|\bpack\b|\bpaquete\b|\bjuegos?\b)/;
+  function identificar(tituloOriginal) {
+    const t = sinAcentos(tituloOriginal).replace(/\s+/g, " ").trim();
+    const ficha = {
+      esConsola: false,
+      excluidoPor: null,
+      familia: null,
+      modelo: null,
+      edicion: null,
+      capacidad: null,
+      paquete: [],
+      paqueteNoReconocido: false,
+      estado: null,
+      gradoUsado: null
+    };
+    if (/\bswitch\s?2\b/.test(t)) ficha.familia = "switch2";
+    else if (/\b(?:nintendo )?switch\b/.test(t)) ficha.familia = "switch";
+    else if (/\b(?:ps5|ps 5|playstation ?5|play ?station ?5)\b/.test(t)) ficha.familia = "ps5";
+    else if (/\bxbox\b.*\bseries\b|\bxbox series\b|\bseries [xs]\b/.test(t)) ficha.familia = "xbox-series";
+    for (const [regex, motivo] of EXCLUSIONES) {
+      const m2 = regex.exec(t);
+      if (m2) {
+        if (motivo === "joystick/control suelto" && /(\+|\bcon\b|\bincluye\b|\by\b)\s*(\d+\s*)?$/.test(t.slice(0, m2.index))) continue;
+        ficha.excluidoPor = motivo;
+        return ficha;
+      }
+    }
+    if (!ficha.familia) {
+      ficha.excluidoPor = "no se reconoce una consola";
+      return ficha;
+    }
+    ficha.esConsola = true;
+    if (ficha.familia === "ps5") {
+      if (/\bpro\b/.test(t)) ficha.modelo = "pro";
+      else if (/\bslim\b/.test(t)) ficha.modelo = "slim";
+      else if (/\bstandard\b.*\b(?:fat|original)\b|\boriginal\b/.test(t)) ficha.modelo = "original";
+    } else if (ficha.familia === "xbox-series") {
+      if (/\bseries x\b|\bx\b/.test(t)) ficha.modelo = "x";
+      else if (/\bseries s\b|\bs\b/.test(t)) ficha.modelo = "s";
+    } else if (ficha.familia === "switch") {
+      if (/\boled\b/.test(t)) ficha.modelo = "oled";
+      else if (/\blite\b/.test(t)) ficha.modelo = "lite";
+      else ficha.modelo = "standard";
+    }
+    if (/\b(digital|digital edition|sin lector|sin disco)\b/.test(t)) ficha.edicion = "digital";
+    else if (/\b(con lector|con disco|disc edition|edicion con disco|lectora|standard disc)\b/.test(t)) ficha.edicion = "disco";
+    else if (/\bstandard\b/.test(t) && ficha.familia === "ps5") ficha.edicion = "disco";
+    const cap = t.match(/\b(\d{3,4})\s?gb\b|\b(\d)\s?tb\b/);
+    if (cap) ficha.capacidad = cap[1] ? `${cap[1]}gb` : `${cap[2]}tb`;
+    if (/\b(reacondicionad[ao]|refurbished|reacondicionada)\b/.test(t)) ficha.estado = "reacondicionado";
+    else if (/\b(usad[ao]|segunda mano|impecable|como nueva?|poco uso|\d+ meses? de uso)\b/.test(t)) ficha.estado = "usado";
+    else if (/\b(nuev[ao]|sellad[ao]|0 ?km|cerrad[ao])\b/.test(t)) ficha.estado = "nuevo";
+    if (/\b(detalles?|falla[s]?|rayon(?:es)?|rota|roto|reparad[ao]|piezas cambiadas|sin garantia de funcionamiento|desgaste fuerte|golpe[s]?|fisura)\b/.test(t)) ficha.gradoUsado = "con-detalles";
+    else if (/\b(como nuev[ao]|impecable|con caja|caja original|poco uso|\d+ meses? de uso|casi nuev[ao])\b/.test(t)) ficha.gradoUsado = "como-nuevo";
+    else if (/\b(buen estado|muy buen estado|funciona perfecto|funciona bien|marcas? de uso|detalles? esteticos? minimos?)\b/.test(t)) ficha.gradoUsado = "buen-estado";
+    const encontrados = /* @__PURE__ */ new Set();
+    let resto = t;
+    for (const [regex, nombre] of JUEGOS) {
+      if (regex.test(t)) {
+        encontrados.add(nombre);
+        resto = resto.replace(regex, " ");
+      }
+    }
+    ficha.paquete = [...encontrados].sort();
+    const m = resto.match(/(?:\+|\bincluye\b|\bcon\b|\bcombo\b|\bbundle\b)\s*(.+)$/);
+    if (m) {
+      const cola = m[1].replace(/\b(?:1|2|3|\d+)\s?(?:tb|gb)\b/g, " ").replace(/\b(?:joystick|control(?:es)?|mando|dualsense|consola|console|digital|disco|lector|slim|pro|standard|edition|sony|microsoft|bundle|pack|combo|edicion|version|blanc[ao]|negr[ao]|nuev[ao]|usad[ao]|sellad[ao]|argentina|ar|local|fisic[ao]|impecable|reacondicionad[ao]|como|estado|buen|muy|detalles?|caja|uso|poco|casi|meses|mes|perfecto|funciona|bien|marcas?|garantia|envio|gratis|oficial|original|en|cuotas?|sin|interes|de|la|el|y|e|o|con|para|un|una|incluye|juegos?|ps5|playstation|5|xbox|series|x|s|nintendo|switch)\b/g, " ").replace(/[^a-z0-9]+/g, " ").replace(/\b\d{1,2}\b/g, " ").trim();
+      if (cola.length >= 3) ficha.paqueteNoReconocido = true;
+    }
+    if (!ficha.paqueteNoReconocido && ficha.paquete.length === 0 && PISTAS_PAQUETE.test(t) && /\bjuegos?\b|\bcombo\b|\bbundle\b|\bpack\b/.test(t)) {
+      ficha.paqueteNoReconocido = true;
+    }
+    return ficha;
+  }
+  function mismoProducto(objetivo, otra) {
+    if (!otra.esConsola) return { igual: false, motivo: otra.excluidoPor ?? "no es una consola" };
+    if (objetivo.familia !== otra.familia) return { igual: false, motivo: "otra familia de consola" };
+    if (objetivo.modelo && otra.modelo !== objetivo.modelo) return { igual: false, motivo: "otro modelo" };
+    if (objetivo.edicion && otra.edicion && objetivo.edicion !== otra.edicion) return { igual: false, motivo: "otra edici\xF3n (digital / disco)" };
+    if (objetivo.edicion && !otra.edicion) return { igual: false, motivo: "no dice si es digital o con disco" };
+    if (objetivo.capacidad && otra.capacidad && objetivo.capacidad !== otra.capacidad) return { igual: false, motivo: "otra capacidad" };
+    if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido" };
+    const a = objetivo.paquete.join("|");
+    const b = otra.paquete.join("|");
+    if (a !== b) return { igual: false, motivo: "otro paquete de juegos" };
+    return { igual: true };
+  }
+
+  // src/buscador/extractores.ts
+  var numero = (v) => {
+    if (typeof v === "number") return Number.isFinite(v) && v > 0 ? v : null;
+    if (typeof v !== "string") return null;
+    const t = v.replace(/[^\d.,]/g, "");
+    if (!t) return null;
+    const n = /,\d{1,2}$/.test(t) ? Number(t.replace(/\./g, "").replace(",", ".")) : /\.\d{1,2}$/.test(t) && !/\.\d{3}/.test(t) ? Number(t) : Number(t.replace(/[.,]/g, ""));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  var abs = (href, base) => {
+    if (!href) return null;
+    try {
+      return new URL(href, base).toString();
+    } catch {
+      return null;
+    }
+  };
+  function extraerJsonLd(doc, base) {
+    const salida = [];
+    const visitar = (n) => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) return n.forEach(visitar);
+      const tipos = [].concat(n["@type"] ?? []).map((t) => String(t).toLowerCase());
+      if (tipos.includes("product")) {
+        const o = Array.isArray(n.offers) ? n.offers[0] : n.offers;
+        const p = numero(o?.price ?? o?.lowPrice);
+        if (p && typeof n.name === "string")
+          salida.push({
+            titulo: n.name,
+            precio: p,
+            moneda: String(o?.priceCurrency ?? "ARS").toUpperCase() === "USD" ? "USD" : "ARS",
+            url: abs(n.url ?? o?.url, base),
+            texto: "",
+            origen: "json-ld",
+            agotado: /outofstock|soldout/i.test(String(o?.availability ?? ""))
+          });
+      }
+      for (const k of ["@graph", "itemListElement", "item", "mainEntity"]) if (n[k]) visitar(n[k]);
+    };
+    doc.querySelectorAll('script[type="application/ld+json"]').forEach((s) => {
+      try {
+        visitar(JSON.parse(s.textContent ?? ""));
+      } catch {
+      }
+    });
+    return salida;
+  }
+  function extraerNextData(doc, base) {
+    const s = doc.getElementById("__NEXT_DATA__");
+    if (!s?.textContent) return [];
+    let raiz;
+    try {
+      raiz = JSON.parse(s.textContent);
+    } catch {
+      return [];
+    }
+    const vistos = /* @__PURE__ */ new Set();
+    const salida = [];
+    const CLAVES_TITULO = ["title", "name", "nombre", "description"];
+    const CLAVES_PRECIO = ["salePrice", "price", "precio", "finalPrice", "currentPrice", "listPrice", "amount"];
+    const caminar = (n, profundidad) => {
+      if (!n || typeof n !== "object" || profundidad > 14) return;
+      if (Array.isArray(n)) {
+        n.forEach((x) => caminar(x, profundidad + 1));
+        return;
+      }
+      const titulo = CLAVES_TITULO.map((k) => n[k]).find((v) => typeof v === "string" && v.length > 8);
+      const precio = CLAVES_PRECIO.map((k) => numero(n[k])).find((v) => v !== null && v !== void 0);
+      if (titulo && precio) {
+        const clave = `${titulo}|${precio}`;
+        if (!vistos.has(clave)) {
+          vistos.add(clave);
+          salida.push({ titulo, precio, moneda: "ARS", url: abs(n.url ?? n.slug ?? n.link, base), texto: "", origen: "next-data" });
+        }
+      }
+      for (const v of Object.values(n)) caminar(v, profundidad + 1);
+    };
+    caminar(raiz, 0);
+    return salida;
+  }
+  function extraerTarjetasML(doc, base) {
+    const tarjetas = Array.from(doc.querySelectorAll("li.ui-search-layout__item, .poly-card, div.ui-search-result__wrapper"));
+    const salida = [];
+    for (const t of tarjetas) {
+      const a = t.querySelector("a.poly-component__title, a.ui-search-link, h2 a, h3 a, .ui-search-item__title a");
+      const titulo = (a?.textContent ?? t.querySelector(".poly-component__title, .ui-search-item__title")?.textContent ?? "").trim();
+      const fr = Array.from(t.querySelectorAll(".andes-money-amount")).find((m) => !m.classList.contains("andes-money-amount--previous") && !m.closest(".andes-money-amount--previous, .poly-component__installments, .ui-search-installments"));
+      const entero = fr?.querySelector(".andes-money-amount__fraction")?.textContent ?? "";
+      const centavos = fr?.querySelector(".andes-money-amount__cents")?.textContent ?? "";
+      const precio = numero(entero.replace(/\./g, "") + (centavos ? "." + centavos : ""));
+      if (!titulo || !precio) continue;
+      const dolar = (fr?.querySelector(".andes-money-amount__currency-symbol")?.textContent ?? "").includes("U");
+      salida.push({ titulo, precio, moneda: dolar ? "USD" : "ARS", url: abs(a?.getAttribute("href"), base), texto: (t.textContent ?? "").replace(/\s+/g, " ").slice(0, 300), origen: "tarjetas-ml" });
+    }
+    return salida;
+  }
+  function extraerTarjetasMegatone(doc, base) {
+    const salida = [];
+    doc.querySelectorAll("h3.Nombre, .Nombre").forEach((n) => {
+      const precioEl = n.parentElement?.querySelector(".Precio") ?? n.nextElementSibling;
+      const precio = numero(precioEl?.textContent ?? "");
+      const titulo = (n.textContent ?? "").trim();
+      if (!titulo || !precio) return;
+      const a = n.closest("a") ?? n.parentElement?.querySelector("a");
+      salida.push({ titulo, precio, moneda: "ARS", url: abs(a?.getAttribute("href"), base), texto: (n.parentElement?.textContent ?? "").replace(/\s+/g, " ").slice(0, 200), origen: "tarjetas-megatone" });
+    });
+    return salida;
+  }
+  function extraerTodo(doc, base) {
+    const capas = {
+      "json-ld": extraerJsonLd(doc, base),
+      "next-data": extraerNextData(doc, base),
+      "tarjetas-ml": extraerTarjetasML(doc, base),
+      "tarjetas-megatone": extraerTarjetasMegatone(doc, base)
+    };
+    const probadas = Object.fromEntries(Object.entries(capas).map(([k, v]) => [k, v.length]));
+    const orden = ["json-ld", "tarjetas-ml", "tarjetas-megatone", "next-data"];
+    const elegida = orden.find((k) => capas[k].length >= 3) ?? orden.sort((a, b) => capas[b].length - capas[a].length)[0];
+    return { items: capas[elegida] ?? [], capa: capas[elegida]?.length ? elegida : null, probadas };
+  }
+  function detectarBloqueo(html, status) {
+    if (status === 403 || status === 429) return `la fuente respondi\xF3 ${status} (acceso bloqueado)`;
+    if (/suspicious-traffic|account-verification|gz-account-verification/i.test(html)) return "Mercado Libre mostr\xF3 una pantalla de verificaci\xF3n (tr\xE1fico sospechoso)";
+    if (/captcha|are you a robot|verificaci[oó]n de seguridad/i.test(html.slice(0, 2e4)) && html.length < 6e4) return "la fuente pidi\xF3 un captcha o verificaci\xF3n";
+    if (/\/login|iniciar sesi[oó]n/i.test(html.slice(0, 3e3)) && html.length < 3e4) return "la fuente pidi\xF3 iniciar sesi\xF3n";
+    return null;
+  }
+
+  // src/buscador/buscador.ts
+  var guiones = (q) => q.trim().toLowerCase().replace(/\s+/g, "-");
+  var mas = (q) => encodeURIComponent(q.trim());
+  var FUENTES = [
+    {
+      id: "ml",
+      nombre: "Mercado Libre",
+      origenes: ["https://listado.mercadolibre.com.ar/*", "https://www.mercadolibre.com.ar/*"],
+      url: (q) => `https://listado.mercadolibre.com.ar/${guiones(q)}`,
+      vendedor: "mercado-libre",
+      fuente: "mercado-libre",
+      estadoPorDefecto: "nuevo"
+    },
+    {
+      id: "fravega",
+      nombre: "Fr\xE1vega",
+      origenes: ["https://www.fravega.com/*"],
+      url: (q) => `https://www.fravega.com/l/?keyword=${mas(q)}`,
+      vendedor: "tienda-grande",
+      fuente: "tienda",
+      estadoPorDefecto: "nuevo"
+    },
+    {
+      id: "megatone",
+      nombre: "Megatone",
+      origenes: ["https://www.megatone.net/*"],
+      url: (q) => `https://www.megatone.net/search/${guiones(q)}/`,
+      vendedor: "tienda-grande",
+      fuente: "tienda",
+      estadoPorDefecto: "nuevo"
+    },
+    {
+      id: "hardgamers",
+      nombre: "HardGamers (secundaria)",
+      origenes: ["https://www.hardgamers.com.ar/*"],
+      url: (q) => `https://www.hardgamers.com.ar/search?q=${mas(q)}`,
+      vendedor: "tienda-grande",
+      fuente: "otra",
+      estadoPorDefecto: "nuevo",
+      secundaria: true
+    }
+  ];
+  function consultaDeFicha(f) {
+    const base = f.familia === "ps5" ? "ps5" : f.familia === "xbox-series" ? "xbox series" : f.familia === "switch2" ? "nintendo switch 2" : f.familia === "switch" ? "nintendo switch" : "";
+    const modelo = f.modelo && !["standard", "original"].includes(f.modelo) ? f.modelo : "";
+    return [base, modelo].filter(Boolean).join(" ");
+  }
+  async function htmlPorFetch(url) {
+    const r = await fetch(url, { credentials: "include", redirect: "follow" });
+    return { html: await r.text(), status: r.status };
+  }
+  async function htmlPorPestana(url) {
+    const pestana = await chrome.tabs.create({ url, active: false });
+    try {
+      await new Promise((resolver, rechazar) => {
+        const limite = setTimeout(() => {
+          chrome.tabs.onUpdated.removeListener(oyente);
+          rechazar(new Error("la pesta\xF1a tard\xF3 m\xE1s de 20 segundos"));
+        }, 2e4);
+        const oyente = (id, info) => {
+          if (id === pestana.id && info.status === "complete") {
+            clearTimeout(limite);
+            chrome.tabs.onUpdated.removeListener(oyente);
+            resolver();
+          }
+        };
+        chrome.tabs.onUpdated.addListener(oyente);
+      });
+      await new Promise((r) => setTimeout(r, 1500));
+      const [res] = await chrome.scripting.executeScript({ target: { tabId: pestana.id }, func: () => document.documentElement.outerHTML });
+      return { html: String(res?.result ?? ""), status: 200 };
+    } finally {
+      if (pestana.id) void chrome.tabs.remove(pestana.id);
+    }
+  }
+  async function consultarFuente(f, consulta, modo) {
+    const url = f.url(consulta);
+    const t0 = performance.now();
+    try {
+      const { html, status } = modo === "fetch" ? await htmlPorFetch(url) : await htmlPorPestana(url);
+      const ms = performance.now() - t0;
+      const bloqueo = detectarBloqueo(html, status);
+      if (bloqueo) return { fuente: f, ok: false, motivo: bloqueo, ms, status, bytes: html.length, url, items: [] };
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const extraccion = extraerTodo(doc, url);
+      return { fuente: f, ok: extraccion.items.length > 0, motivo: extraccion.items.length ? void 0 : status >= 400 ? `respondi\xF3 ${status}` : "la p\xE1gina no trajo productos que pueda leer", ms, status, bytes: html.length, url, extraccion, items: extraccion.items };
+    } catch (e) {
+      return { fuente: f, ok: false, motivo: String(e.message ?? e), ms: performance.now() - t0, url, items: [] };
+    }
+  }
+  async function consultarTodas(fuentes, consulta, modo) {
+    return Promise.all(fuentes.map((f) => consultarFuente(f, consulta, modo)));
+  }
+  function aPublicaciones(m) {
+    return m.items.map((i) => {
+      const t = identificar(i.titulo);
+      const texto = i.texto.toLowerCase();
+      const estado = t.estado ?? (/\busado\b/.test(texto) ? "usado" : /reacondicionad/.test(texto) ? "reacondicionado" : m.fuente.estadoPorDefecto);
+      return {
+        titulo: i.titulo,
+        precio: i.precio,
+        moneda: i.moneda,
+        tipoPrecio: "contado",
+        fuente: m.fuente.fuente,
+        vendedor: m.fuente.vendedor,
+        hayStock: !i.agotado && !/agotado|sin stock/.test(texto),
+        fecha: null,
+        estado
+      };
+    });
+  }
+
+  // src/calculo/calculo.ts
+  function mediana(precios) {
+    if (precios.length === 0) return null;
+    const orden = [...precios].sort((a, b) => a - b);
+    const medio = Math.floor(orden.length / 2);
+    return orden.length % 2 === 1 ? orden[medio] : (orden[medio - 1] + orden[medio]) / 2;
+  }
+  function semaforo(precioVisto, medianaPrecios) {
+    const diferencia = (precioVisto - medianaPrecios) / medianaPrecios;
+    if (diferencia < -0.1) return "barato";
+    if (diferencia <= 0.05) return "justo";
+    if (diferencia <= 0.15) return "amarillo";
+    return "caro";
+  }
+  function confianza(cantidadPrecios) {
+    if (cantidadPrecios >= 8) return "muy-confiable";
+    if (cantidadPrecios >= 3) return "orientativo";
+    return "pocos-datos";
+  }
+  function formatoPesos(valor) {
+    return "$ " + Math.round(valor).toLocaleString("es-AR");
+  }
+
+  // src/calculo/filtro.ts
+  var MS_DIA = 864e5;
+  var DIAS_MAXIMOS_REDES = 30;
+  function diasEntre(desde, hasta) {
+    return Math.floor((Date.parse(hasta) - Date.parse(desde)) / MS_DIA);
+  }
+  function calcular(publicaciones, op) {
+    const estadoBuscado = op.estadoBuscado ?? "nuevo";
+    const usadas = [];
+    const descartadas = [];
+    let precioVisto = null;
+    for (const p of publicaciones) {
+      const avisos = [];
+      let precioPesos = p.precio;
+      let sinCotizacion = false;
+      if (p.moneda === "USD") {
+        if (op.cotizacionDolar === null) sinCotizacion = true;
+        else precioPesos = p.precio * op.cotizacionDolar;
+      }
+      if (p.esLaVista && !sinCotizacion) precioVisto = precioPesos;
+      const descartar = (motivo) => descartadas.push({ publicacion: p, motivo });
+      if (!p.esLaVista) {
+        const mismo = mismoProducto(op.objetivo, identificar(p.titulo));
+        if (!mismo.igual) {
+          descartar(mismo.motivo ?? "otro producto");
+          continue;
+        }
+        const estado = p.estado ?? identificar(p.titulo).estado;
+        if (!estado) {
+          descartar("no dice si es nuevo o usado");
+          continue;
+        }
+        if (estado === "reacondicionado") {
+          descartar("reacondicionado (se compara por separado)");
+          continue;
+        }
+        if (estado !== estadoBuscado) {
+          descartar(`es ${estado} (est\xE1s buscando ${estadoBuscado})`);
+          continue;
+        }
+        if (estadoBuscado === "usado") {
+          const grado = p.gradoUsado ?? identificar(p.titulo).gradoUsado;
+          if (grado === "con-detalles") {
+            descartar("usado con detalles o fallas (se excluye)");
+            continue;
+          }
+          if (!grado) avisos.push("usado sin dato del grado de estado");
+          else avisos.push(`usado: ${grado === "como-nuevo" ? "como nuevo" : "buen estado"}`);
+        }
+        if (!p.hayStock) {
+          descartar("agotado");
+          continue;
+        }
+        if (p.noDisponibleUbicacion) {
+          descartar("no disponible para tu ubicaci\xF3n");
+          continue;
+        }
+        if (p.vendida) {
+          descartar("marcada como vendida");
+          continue;
+        }
+        if (p.tipoPrecio === "efectivo") {
+          descartar("precio solo en efectivo (no cuenta)");
+          continue;
+        }
+        if (p.tipoPrecio === "sin-impuestos") {
+          descartar("precio sin impuestos nacionales (se ignora)");
+          continue;
+        }
+        if (p.tipoPrecio === "cuotas") {
+          descartar("es el valor de una cuota, no el precio total");
+          continue;
+        }
+        if (p.fuente === "instagram" || p.fuente === "marketplace") {
+          if (p.fecha) {
+            const dias = diasEntre(p.fecha, op.hoy);
+            if (dias > DIAS_MAXIMOS_REDES) {
+              descartar(`publicaci\xF3n de hace ${dias} d\xEDas (m\xE1ximo ${DIAS_MAXIMOS_REDES})`);
+              continue;
+            }
+          } else {
+            avisos.push("sin fecha: no se pudo comprobar que tenga menos de 30 d\xEDas");
+          }
+        }
+      }
+      if (sinCotizacion) {
+        descartar("est\xE1 en d\xF3lares y no hay cotizaci\xF3n del d\xF3lar");
+        continue;
+      }
+      if (p.tipoPrecio === "lista") avisos.push("precio de lista (no hab\xEDa precio por transferencia)");
+      if (p.tipoPrecio === "transferencia") avisos.push("precio por transferencia");
+      usadas.push({ publicacion: p, precioPesos, avisos });
+    }
+    const todos = usadas.map((u) => u.precioPesos);
+    const porVendedor = {};
+    for (const v of ["tienda-grande", "mercado-libre", "importador", "informal"]) {
+      const lista = usadas.filter((u) => u.publicacion.vendedor === v).map((u) => u.precioPesos);
+      const m = mediana(lista);
+      if (m !== null) porVendedor[v] = { mediana: m, cantidad: lista.length };
+    }
+    let nivel = confianza(todos.length);
+    let bajoPorFaltaDeGrado = false;
+    if (estadoBuscado === "usado" && usadas.length > 0) {
+      const sinGrado = usadas.filter((u) => u.avisos.some((a) => a.includes("sin dato del grado"))).length;
+      if (sinGrado > usadas.length / 2) {
+        bajoPorFaltaDeGrado = true;
+        nivel = nivel === "muy-confiable" ? "orientativo" : "pocos-datos";
+      }
+    }
+    const med = mediana(todos);
+    const hayNumero = nivel !== "pocos-datos" && med !== null;
+    return {
+      usadas,
+      descartadas,
+      medianaGeneral: hayNumero ? med : null,
+      medianaPorVendedor: porVendedor,
+      cantidad: todos.length,
+      confianza: nivel,
+      estadoBuscado,
+      bajoPorFaltaDeGrado,
+      semaforo: hayNumero && precioVisto !== null ? semaforo(precioVisto, med) : null,
+      precioVisto
+    };
+  }
+
+  // src/cache/cache.ts
+  var PREFIJO = "pj:";
+  function crearCache(almacen, ahora = Date.now) {
+    return {
+      /** Devuelve el valor si existe y no venció (ttlMs). */
+      async leer(clave, ttlMs) {
+        const e = await almacen.get(PREFIJO + clave);
+        if (!e || typeof e.guardadoEn !== "number") return null;
+        if (ahora() - e.guardadoEn > ttlMs) return null;
+        return e.valor;
+      },
+      async guardar(clave, valor) {
+        await almacen.set(PREFIJO + clave, { valor, guardadoEn: ahora() });
+      },
+      /** Botón "borrar caché": borra solo lo nuestro. */
+      async borrarTodo() {
+        const mias = (await almacen.claves()).filter((k) => k.startsWith(PREFIJO));
+        await almacen.remove(mias);
+        return mias.length;
+      }
+    };
+  }
+  var almacenChrome = {
+    async get(clave) {
+      return (await chrome.storage.local.get(clave))[clave];
+    },
+    async set(clave, valor) {
+      await chrome.storage.local.set({ [clave]: valor });
+    },
+    async remove(claves) {
+      await chrome.storage.local.remove(claves);
+    },
+    async claves() {
+      return Object.keys(await chrome.storage.local.get(null));
+    }
+  };
+  var TTL_DOLAR_MS = 60 * 60 * 1e3;
+  var TTL_RESULTADOS_MS = 24 * 60 * 60 * 1e3;
+
+  // src/buscador/fuentes.ts
+  var $ = (id) => document.getElementById(id);
+  var esc = (s) => {
+    const d = document.createElement("div");
+    d.textContent = s;
+    return d.innerHTML;
+  };
+  var cache = crearCache(almacenChrome);
+  var cont = $("fuentes");
+  for (const f of FUENTES) {
+    const l = document.createElement("label");
+    l.innerHTML = `<input type="checkbox" value="${f.id}" ${f.secundaria ? "" : "checked"}> ${esc(f.nombre)}`;
+    cont.appendChild(l);
+  }
+  $("buscar").addEventListener("click", async () => {
+    const estado = $("estado").value;
+    const modo = $("modo").value;
+    const elegidas = FUENTES.filter((f) => cont.querySelector(`input[value="${f.id}"]`).checked);
+    const ficha = identificar($("producto").value);
+    const consulta = consultaDeFicha(ficha);
+    if (!ficha.esConsola || !consulta) {
+      $("estado-busqueda").textContent = "No reconoc\xED una consola en ese t\xEDtulo.";
+      return;
+    }
+    const origenes = [...new Set(elegidas.flatMap((f) => f.origenes))];
+    $("estado-busqueda").textContent = "Pidiendo permiso\u2026";
+    const concedido = await chrome.permissions.request({ origins: origenes });
+    if (!concedido) {
+      $("estado-busqueda").textContent = "No diste el permiso: no se consult\xF3 nada.";
+      return;
+    }
+    $("estado-busqueda").textContent = `Buscando "${consulta}"\u2026`;
+    const t0 = performance.now();
+    const clave = `busqueda:${modo}:${consulta}:${elegidas.map((f) => f.id).join(",")}`;
+    const guardada = await cache.leer(clave, TTL_RESULTADOS_MS);
+    const mediciones = guardada?.mediciones ?? await consultarTodas(elegidas, consulta, modo);
+    if (!guardada) await cache.guardar(clave, { mediciones: mediciones.map((m) => ({ ...m, fuente: { ...m.fuente, url: void 0 } })) });
+    const total = (performance.now() - t0) / 1e3;
+    $("estado-busqueda").textContent = guardada ? "Resultado desde cach\xE9 (24 h)." : "Listo.";
+    const resumen = $("resumen");
+    resumen.hidden = false;
+    resumen.innerHTML = `<b>Tiempo total: <span class="${total <= 10 ? "ok" : "mal"}">${total.toFixed(1)} s</span></b> (criterio: 10 s o menos)${guardada ? " \xB7 desde cach\xE9" : ""}<br>
+    ${mediciones.map((m) => `${esc(m.fuente.nombre)}: <span class="${m.ok ? "ok" : "mal"}">${m.ok ? m.items.length + " productos" : "fall\xF3"}</span> en ${(m.ms / 1e3).toFixed(1)} s`).join(" \xB7 ")}`;
+    $("fuentes-detalle").innerHTML = mediciones.map((m) => `
+    <div class="fuente"><b>${esc(m.fuente.nombre)}</b> \u2014 <span class="${m.ok ? "ok" : "mal"}">${m.ok ? "ley\xF3 " + m.items.length + " productos" : "no se pudo leer"}</span>
+      <div class="chico">${esc(m.url)}<br>${m.status !== void 0 ? "HTTP " + m.status + " \xB7 " : ""}${m.bytes !== void 0 ? (m.bytes / 1024).toFixed(0) + " KB \xB7 " : ""}${(m.ms / 1e3).toFixed(1)} s${m.extraccion?.capa ? " \xB7 capa usada: " + esc(m.extraccion.capa) : ""}${m.motivo ? `<br><span class="mal">Motivo: ${esc(m.motivo)}</span>` : ""}
+      ${m.extraccion ? "<br>Productos por capa: " + esc(JSON.stringify(m.extraccion.probadas)) : ""}</div>
+      ${m.items.length ? `<details><summary>Ver los primeros productos</summary><table>${m.items.slice(0, 8).map((i) => `<tr><td>${esc(i.titulo.slice(0, 80))}</td><td>${i.moneda === "USD" ? "USD " + i.precio : formatoPesos(i.precio)}</td></tr>`).join("")}</table></details>` : ""}
+    </div>`).join("");
+    const publicaciones = mediciones.flatMap(aPublicaciones);
+    const r = calcular(publicaciones, { objetivo: ficha, hoy: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), cotizacionDolar: null, estadoBuscado: estado });
+    const caja = $("calculo");
+    caja.hidden = false;
+    const motivos = /* @__PURE__ */ new Map();
+    r.descartadas.forEach((d) => motivos.set(d.motivo, (motivos.get(d.motivo) ?? 0) + 1));
+    caja.innerHTML = `<b>Resultado del c\xE1lculo (${estado})</b><br>
+    ${r.medianaGeneral ? `Precio justo: <b>${formatoPesos(r.medianaGeneral)}</b>` : `<span class="amarillo">Sin n\xFAmero: hay ${r.cantidad} precios comparables (hacen falta 3 o m\xE1s)</span>`}
+    \xB7 basado en ${r.cantidad} precios \xB7 confianza: ${r.confianza}
+    <details open><summary>Precios usados (${r.usadas.length})</summary><table>${r.usadas.map((u) => `<tr><td>${esc(u.publicacion.titulo.slice(0, 70))}</td><td>${esc(u.publicacion.fuente)}</td><td>${formatoPesos(u.precioPesos)}</td></tr>`).join("")}</table></details>
+    <details><summary>Descartados por motivo</summary><table>${[...motivos].sort((a, b) => b[1] - a[1]).map(([mo, n]) => `<tr><td>${n}</td><td>${esc(mo)}</td></tr>`).join("")}</table></details>
+    <p class="chico">Dispersi\xF3n (m\xEDnimo\u2013m\xE1ximo de los usados): ${r.usadas.length ? formatoPesos(Math.min(...r.usadas.map((u) => u.precioPesos))) + " \u2013 " + formatoPesos(Math.max(...r.usadas.map((u) => u.precioPesos))) : "\u2014"}</p>`;
+  });
+})();

@@ -88,3 +88,15 @@ it("palabras de estado después de los juegos no son un juego desconocido", () =
   expect(identificar("PS5 Slim Digital + Astro Bot + Gran Turismo 7 usada impecable").paqueteNoReconocido).toBe(false);
   expect(identificar("PS5 Slim Digital + Astro Bot usada, buen estado, con caja").paqueteNoReconocido).toBe(false);
 });
+
+describe("marcas y palabras de marketing al final del título no son juegos desconocidos", () => {
+  it.each([
+    "Consola PS5 Slim Digital + Astro Bot + Gran Turismo 7 Sony",
+    "PS5 PlayStation 5 con Astro Bot y Gran Turismo 7 Digital Bundle 2",
+    "PS5 Playstation 5 Slim Digital Juegos Astro Bot Gt7",
+    "Sony Playstation 5 consola Slim Standard + Juego Astro Bot Y Gt7",
+  ])("%s", (t) => expect(identificar(t).paqueteNoReconocido).toBe(false));
+  it("sigue marcando un juego que no conocemos", () => {
+    expect(identificar("PS5 Slim Digital + Astro Bot + Juego Raro Sony").paqueteNoReconocido).toBe(true);
+  });
+});
