@@ -728,7 +728,8 @@
         vendedor: m.fuente.vendedor,
         hayStock: !i.agotado && !/agotado|sin stock/.test(texto),
         fecha: null,
-        estado
+        estado,
+        .../\botra-opcion\b/.test(texto) ? { otraOpcion: true } : {}
       };
     });
   }
@@ -933,7 +934,7 @@
   function diagnosticarResultados(html, consulta, urlPedida, urlFinal) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const L = [];
-    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:20 UTC \xB7 674b264" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:27 UTC \xB7 0f7c310" : "pruebas"})`);
     L.push(`pedida: ${urlPedida}`);
     if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
     L.push(`tama\xF1o: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);
@@ -1039,7 +1040,7 @@
     return d.innerHTML;
   };
   var cache = crearCache(almacenChrome);
-  $("version").textContent = "2026-11-16 22:20 UTC \xB7 674b264";
+  $("version").textContent = "2026-11-16 22:27 UTC \xB7 0f7c310";
   var cont = $("fuentes");
   for (const f of FUENTES) {
     const l = document.createElement("label");
@@ -1117,9 +1118,9 @@
   var ultimoResumen = "";
   function armarResumen(titulo, estado, total, desdeCache, mediciones, r) {
     const L = [];
-    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:20 UTC \xB7 674b264"})`);
+    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:27 UTC \xB7 0f7c310"})`);
     L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde cach\xE9)" : ""} (criterio 10 s)`);
-    mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALL\xD3 (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1e3).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
+    mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" + (m.fuente.id === "ml" ? ` (${m.items.filter((i) => /\botra-opcion\b/.test(i.texto)).length} son "otra opci\xF3n de compra")` : "") : "FALL\xD3 (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1e3).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
     L.push(`COMPARACI\xD3N: nivel ${r.nivel.id} (${r.nivel.nombre}): ${r.nivel.descripcion}. Intentos: ${r.intentos.map((i) => `nivel ${i.nivel.id}=${i.cantidad} precios`).join(", ")}`);
     L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN N\xDAMERO: ${r.cantidad} precios comparables (hacen falta 3)`);
     if (r.desacuerdoCanales) L.push(`CANALES NO COINCIDEN (${Math.round(r.desacuerdoCanales.diferencia * 100)}%): Mercado Libre ${formatoPesos(r.desacuerdoCanales.mercadoLibre.mediana)} (${r.desacuerdoCanales.mercadoLibre.cantidad}) vs. tiendas ${formatoPesos(r.desacuerdoCanales.tiendas.mediana)} (${r.desacuerdoCanales.tiendas.cantidad}) \u2192 no hay un \xFAnico n\xFAmero; confianza m\xE1xima: orientativo`);
@@ -1127,7 +1128,7 @@
     if (prec.length) L.push(`rango usado: ${formatoPesos(Math.min(...prec))} a ${formatoPesos(Math.max(...prec))}`);
     Object.entries(r.medianaPorVendedor).forEach(([v, d]) => L.push(`mediana ${v}: ${formatoPesos(d.mediana)} (${d.cantidad})`));
     L.push(`## PRECIOS USADOS (${r.usadas.length})`);
-    r.usadas.forEach((u) => L.push(`- ${formatoPesos(u.precioPesos)} | ${u.publicacion.fuente} | ${u.publicacion.titulo.slice(0, 80)}`));
+    r.usadas.forEach((u) => L.push(`- ${formatoPesos(u.precioPesos)} | ${u.publicacion.fuente}${u.publicacion.otraOpcion ? " (otra opci\xF3n de compra)" : ""} | ${u.publicacion.titulo.slice(0, 80)}`));
     const porMotivo = /* @__PURE__ */ new Map();
     r.descartadas.forEach((d) => porMotivo.set(d.motivo, [...porMotivo.get(d.motivo) ?? [], `${formatoPesos(d.publicacion.precio)} ${d.publicacion.titulo.slice(0, 110)}${d.detalle ? " [" + d.detalle + "]" : ""}`]));
     L.push(`## DESCARTADOS (${r.descartadas.length})`);
