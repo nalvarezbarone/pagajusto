@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { detectarBloqueo, extraerGenerico, extraerJsonEmbebido, literalesGrandes, objetosJson, extraerJsonLd, extraerNextData, extraerTarjetasML, extraerTarjetasMegatone, extraerTodo } from "../src/buscador/extractores";
+import { detectarBloqueo, extraerGenerico, extraerJsonEmbebido, extraerPolycardsPorTexto, extraerTarjetasFravega, literalesGrandes, objetosJson, extraerJsonLd, extraerNextData, extraerTarjetasML, extraerTarjetasMegatone, extraerTodo } from "../src/buscador/extractores";
 
 const doc = (html: string) => { document.documentElement.innerHTML = html; return document; };
 const BASE = "https://ejemplo.com.ar/lista";
@@ -149,5 +149,47 @@ describe("Frávega real (tarjeta copiada del diagnóstico del dueño, 16/11/2026
   it("sigue ignorando un precio realmente tachado con clase 'previous'", () => {
     const d = doc(`<ul>${[1, 2, 3].map((i) => `<li><a href="/p/${i}">Producto de prueba número ${i}</a><span class="price-previous">$ 9.000.000</span><span class="price-now">$ ${i}.000.000</span></li>`).join("")}</ul>`);
     expect(extraerGenerico(d, "https://x.com/").map((x) => x.precio)).toEqual([1000000, 2000000, 3000000]);
+  });
+});
+
+describe("DATOS REALES del diagnóstico del dueño (16/11/2026)", () => {
+  it("Megatone: <a class=producto> con precio promocional (no el de lista, ni la cuota, ni el neto)", () => {
+    const tarjeta = (href: string, nombre: string, lista: string, promo: string) => `<a href="${href}" data-s-6="" class="producto"><div class="contenedor"><div class="detalles"><div class="nombre ps-lg-2"><h3>${nombre} <span>sony</span></h3></div> <div class="seller px-lg-2"><p>Vendido por <span>MAXIHOME</span></p></div> <div class="precios"><div class="lista"> ${lista} </div> <div class="porcentaje-off"> 38%<span>OFF</span></div> <div class="promocional"> ${promo} </div></div> <div class="envio-destacada-precio-neto"><div class="cuota-destacada"><p class="text-nowrap"><span>18</span> x <span> $122222 </span> Sin Interés</p></div><div class="precio-neto text-nowrap"><p> Precio sin Impuestos <span>Nacionales:</span> $1.990.949 </p></div></div></div></div></a>`;
+    const sinDescuento = `<a href="/producto/joystick_X1/" class="producto"><div class="detalles"><div class="nombre"><h3>joystick ps5 dualsense</h3></div><div class="precios sin-descuento"><div class="lista"> $150.000 </div></div></div></a>`;
+    const d = doc(`<div class="productos">${tarjeta("https://www.megatone.net/producto/playstation-ps5-slim-digital-825gb_MKT014JMHM/", "playstation ps5 slim digital 825gb", "$3.515.535", "$2.199.999")}${sinDescuento}</div>`);
+    const r = extraerTodo(d, "https://www.megatone.net/resultados-busqueda/?q=ps5");
+    expect(r.capa).toBe("tarjetas-megatone");
+    expect(r.items.map((x) => x.precio)).toEqual([2199999, 150000]);
+    expect(r.items[0].titulo).toContain("playstation ps5 slim digital 825gb");
+    expect(r.items[0].url).toBe("https://www.megatone.net/producto/playstation-ps5-slim-digital-825gb_MKT014JMHM/");
+  });
+
+  it("Frávega: bloque data-test-id=product-price (precio de lista, descuento, precio actual y 'sin impuestos')", () => {
+    const art = (t: string, lista: string, actual: string, sin: string, href: string) => `<article class="sc-87b0945d-1"><a class="sc-87b0945d-3" href="${href}"><div class="sc-84d95419-0"><div class="sc-87b0945d-0"><div><span class="sc-1fa74e6c-0">${t}</span><p>Vendido por <!-- -->Maxihome</p></div><div data-test-id="product-price" class="sc-b3af6b1a-0"><div class="sc-b3af6b1a-3"><div class="sc-b3af6b1a-1"><span class="sc-e081bce1-0">${lista}</span><span data-test-id="discount-tag">34</span></div><span class="sc-1d9b1d9e-0">${actual}</span></div><p class="sc-b3af6b1a-2">Precio s/imp. nac.<!-- --> <!-- -->${sin}</p></div></div></div></a></article>`;
+    const sugerencia = `<a class="anchor-items" href="/p/x"><div><div>PlayStation <strong>PS5 Slim</strong> digital 825GB</div><div><div>$&nbsp;2.179.999</div><div>$&nbsp;3.327.812</div><div>34% Off</div></div></div></a>`;
+    const d = doc(`<fieldset>${sugerencia}</fieldset><main>${[1, 2, 3].map((i) => art(`PlayStation PS5 Slim digital 825GB ${i}`, "$3.327.812", `$2.179.99${i}`, "$1.972.850", "/p/ps5-" + i)).join("")}</main>`);
+    const r = extraerTarjetasFravega(d, "https://www.fravega.com/l/?keyword=ps5%20slim");
+    expect(r.map((x) => x.precio)).toEqual([2179991, 2179992, 2179993]);
+    expect(r[0]).toMatchObject({ titulo: "PlayStation PS5 Slim digital 825GB 1", url: "https://www.fravega.com/p/ps5-1" });
+  });
+
+  it("Mercado Libre: fragmento real de los datos (polycard con components, precio actual y cuotas)", () => {
+    // Texto copiado del diagnóstico del dueño (recortado); la url viene SIN https, como en la página real.
+    const real = `{"id":"POLYCARD","state":"VISIBLE","polycard":{"unique_id":"lMGEvc","metadata":{"id":"MLA2746887486","product_id":"MLA63094251","url":"www.mercadolibre.com.ar/sony-playstation-5-consola-slim-standard-juego-astro-bot-y-gt7/p/MLA63094251","url_fragments":"#polycard_client=search-desktop"},"pictures":{"pictures":[{"id":"x","url":"https://http2.mlstatic.com/x.jpg"}]},"components":[{"type":"title","id":"title","title":{"text":"Sony Playstation 5 consola Slim Standard + Juego Astro Bot Y Gt7","long_title":false,"title_tag":"h3"}},{"type":"seller","id":"seller","seller":{"text":"PlayStation"}},{"type":"price","id":"price_v2","price":{"current_price":{"value":2099999,"currency":"ARS","weight":"regular"},"installments":{"text":"Mismo precio 18 cuotas {de} {price}","values":[{"key":"price","type":"price","price":{"value":116666,"currency":"ARS"}}]}}},{"type":"promotions","id":"promotions"}]}}`;
+    const otra = real.replace("MLA63094251", "MLA1").replace("Sony Playstation 5 consola Slim Standard + Juego Astro Bot Y Gt7", "Consola Sony Playstation 5 Slim Blanco 4k 825 Gb Digital").replace("2099999", "1525900");
+    const tercera = real.replace("MLA63094251", "MLA2").replace("Sony Playstation 5 consola Slim Standard + Juego Astro Bot Y Gt7", "Sony Playstation 5 Slim 1tb Standard Color Blanco").replace("2099999", "1799999");
+    const texto = `0:{"optimizedResponse":{"results":[${real},${otra},${tercera}]}}`;
+    const r = extraerPolycardsPorTexto(texto, "https://listado.mercadolibre.com.ar/ps5-slim");
+    expect(r.map((x) => x.precio)).toEqual([2099999, 1525900, 1799999]);
+    expect(r[0].url).toBe("https://www.mercadolibre.com.ar/sony-playstation-5-consola-slim-standard-juego-astro-bot-y-gt7/p/MLA63094251");
+    expect(r[0].titulo).toBe("Sony Playstation 5 consola Slim Standard + Juego Astro Bot Y Gt7");
+  });
+  it("Mercado Libre: aunque el JSON esté muy anidado, se lee igual (por texto)", () => {
+    let anidado: any = { c: 1 };
+    for (let i = 0; i < 60; i++) anidado = { n: anidado };
+    const tarjeta = (t: string, v: number) => `{"polycard":{"metadata":{"url":"www.mercadolibre.com.ar/${v}"},"components":[{"type":"title","id":"title","title":{"text":"${t}"}},{"type":"price","price":{"current_price":{"value":${v},"currency":"ARS"}}}]}}`;
+    const js = `_n.ctx.s["nr"].q(${JSON.stringify("0:" + JSON.stringify({ profundo: anidado, r: "RELLENO".repeat(900) }).slice(0, -1) + ',"lista":[' + [tarjeta("Consola Playstation 5 Slim Digital", 1869999), tarjeta("Consola Playstation 5 Slim Standard", 1999999), tarjeta("Playstation 5 Slim Digital Astro Bot", 1899999)].join(",") + "]}")});`;
+    document.documentElement.innerHTML = `<body><script>${js}</script></body>`;
+    expect(extraerJsonEmbebido(document, "https://listado.mercadolibre.com.ar/x").map((x) => x.precio)).toEqual([1869999, 1999999, 1899999]);
   });
 });

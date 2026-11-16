@@ -1,6 +1,6 @@
 // Diagnóstico de una página de resultados: muestra cómo está armada, para poder ajustar el lector sin ver la página.
 // Se genera solo cuando la persona toca el botón y se copia; no se envía a ningún lado.
-import { extraerTodo, literalesGrandes } from "./extractores";
+import { extraerTodo, literalesGrandes, trazaGenerico } from "./extractores";
 
 /** Borra datos de sesión y de seguimiento antes de copiar cualquier trozo de script. */
 export function limpiar(t: string): string {
@@ -74,6 +74,8 @@ export function diagnosticarResultados(html: string, consulta: string, urlPedida
   }
   if (k === 0) L.push("(no hay scripts grandes con datos)");
 
+  L.push("## Traza del lector genérico");
+  trazaGenerico(doc).forEach((x) => L.push("- " + x));
   const precios = Array.from(doc.body.querySelectorAll("*")).filter((e) => e.children.length === 0 && /^\$\s?[\d.]{5,}/.test((e.textContent ?? "").trim()));
   L.push(`## Elementos que son solo un precio: ${precios.length}`);
   const conteo = new Map<string, number>();

@@ -214,13 +214,35 @@
   }
   function extraerTarjetasMegatone(doc, base) {
     const salida = [];
-    doc.querySelectorAll("h3.Nombre, .Nombre").forEach((n) => {
-      const precioEl = n.parentElement?.querySelector(".Precio") ?? n.nextElementSibling;
-      const precio = numero(precioEl?.textContent ?? "");
-      const titulo = (n.textContent ?? "").trim();
+    const agregarItem = (titulo, precio, href, texto) => {
       if (!titulo || !precio) return;
+      salida.push({ titulo, precio, moneda: "ARS", url: abs(href, base), texto: texto.replace(/\s+/g, " ").slice(0, 300), origen: "tarjetas-megatone" });
+    };
+    doc.querySelectorAll('a[class~="producto"]').forEach((a) => {
+      const titulo = (a.querySelector(".nombre h3, h3")?.textContent ?? "").replace(/\s+/g, " ").trim();
+      const el = a.querySelector(".precios .promocional") ?? a.querySelector(".precios .lista");
+      agregarItem(titulo, numero(el?.textContent ?? ""), a.getAttribute("href"), a.textContent ?? "");
+    });
+    if (salida.length) return salida;
+    doc.querySelectorAll("h3.Nombre").forEach((n) => {
+      const precioEl = n.parentElement?.querySelector(".Precio");
       const a = n.closest("a") ?? n.parentElement?.querySelector("a");
-      salida.push({ titulo, precio, moneda: "ARS", url: abs(a?.getAttribute("href"), base), texto: (n.parentElement?.textContent ?? "").replace(/\s+/g, " ").slice(0, 200), origen: "tarjetas-megatone" });
+      agregarItem((n.textContent ?? "").trim(), numero(precioEl?.textContent ?? ""), a?.getAttribute("href"), n.parentElement?.textContent ?? "");
+    });
+    return salida;
+  }
+  function extraerTarjetasFravega(doc, base) {
+    const salida = [];
+    const todos = elementosDePrecio(doc);
+    doc.querySelectorAll('[data-test-id="product-price"]').forEach((bloque) => {
+      const a = bloque.closest("a[href]");
+      const tarjeta = bloque.closest("article") ?? a ?? bloque.parentElement;
+      if (!tarjeta) return;
+      const candidatos = todos.filter((e) => bloque.contains(e) && !esSinImpuestos(e));
+      const precio = candidatos.map((e) => numero(e.textContent ?? "")).filter((n) => n !== null).sort((x, y) => x - y)[0];
+      const titulo = tituloDeTarjeta(tarjeta, a ?? tarjeta);
+      if (!precio || titulo.length < 8) return;
+      salida.push({ titulo: titulo.slice(0, 200), precio, moneda: "ARS", url: abs(a?.getAttribute("href"), base), texto: (tarjeta.textContent ?? "").replace(/\s+/g, " ").slice(0, 300), origen: "tarjetas-fravega" });
     });
     return salida;
   }
@@ -369,6 +391,40 @@
     }
     return salida;
   }
+  function extraerPolycardsPorTexto(texto, base) {
+    const salida = [];
+    const vistos = /* @__PURE__ */ new Set();
+    const marcas = Array.from(texto.matchAll(/"type":"title","id":"title","title":\{"text":"((?:[^"\\]|\\.)*)"/g));
+    marcas.forEach((m, k) => {
+      const i = m.index ?? 0;
+      const hasta = Math.min(marcas[k + 1]?.index ?? texto.length, i + 9e3);
+      const ventana = texto.slice(i, hasta);
+      const mp = ventana.match(/"current_price":\{"value":(\d+(?:\.\d+)?),"currency":"([A-Za-z]+)"/);
+      if (!mp) return;
+      let titulo = m[1];
+      try {
+        titulo = JSON.parse(`"${m[1]}"`);
+      } catch {
+      }
+      const antes = texto.slice(Math.max(0, i - 7e3), i);
+      const posMeta = antes.lastIndexOf('"metadata":{');
+      const mu = posMeta >= 0 ? antes.slice(posMeta, posMeta + 2500).match(/"url":"((?:[^"\\]|\\.)*)"/) : null;
+      let url = null;
+      if (mu) {
+        try {
+          url = JSON.parse(`"${mu[1]}"`);
+        } catch {
+          url = mu[1];
+        }
+      }
+      const precio = Number(mp[1]);
+      const clave = `${titulo}|${precio}`;
+      if (!precio || titulo.length < 8 || vistos.has(clave)) return;
+      vistos.add(clave);
+      salida.push({ titulo: String(titulo).slice(0, 200), precio, moneda: /^u/i.test(mp[2]) ? "USD" : "ARS", url: abs(url, base), texto: ventana.slice(0, 1500).toLowerCase(), origen: "json-embebido" });
+    });
+    return salida;
+  }
   function extraerJsonEmbebido(doc, base) {
     const salida = [];
     const vistos = /* @__PURE__ */ new Set();
@@ -384,7 +440,7 @@
       return { v, m: String(o?.currency ?? o?.currency_id ?? "ARS").toUpperCase().startsWith("U") ? "USD" : "ARS" };
     };
     const caminar = (n, prof) => {
-      if (!n || typeof n !== "object" || prof > 18) return;
+      if (!n || typeof n !== "object" || prof > 40) return;
       if (Array.isArray(n)) {
         n.forEach((x) => caminar(x, prof + 1));
         return;
@@ -409,7 +465,9 @@
     doc.querySelectorAll("script:not([src])").forEach((s) => {
       const t = s.textContent ?? "";
       if (t.length < 5e3 || /application\/ld\+json/.test(s.getAttribute("type") ?? "")) return;
-      for (const fuente of [t, ...literalesGrandes(t)]) objetosJson(fuente).forEach((o) => caminar(o, 0));
+      const fuentes = [t, ...literalesGrandes(t)];
+      for (const fuente of fuentes) objetosJson(fuente).forEach((o) => caminar(o, 0));
+      if (salida.length < 3) for (const fuente of fuentes) for (const i of extraerPolycardsPorTexto(fuente, base)) agregar(i.titulo, i.precio, i.moneda, i.url, i.texto);
     });
     return salida;
   }
@@ -419,11 +477,12 @@
       "next-data": extraerNextData(doc, base),
       "tarjetas-ml": extraerTarjetasML(doc, base),
       "tarjetas-megatone": extraerTarjetasMegatone(doc, base),
+      "tarjetas-fravega": extraerTarjetasFravega(doc, base),
       "tarjetas-genericas": extraerGenerico(doc, base),
       "json-embebido": extraerJsonEmbebido(doc, base)
     };
     const probadas = Object.fromEntries(Object.entries(capas).map(([k, v]) => [k, v.length]));
-    const orden = ["json-ld", "json-embebido", "tarjetas-ml", "tarjetas-megatone", "tarjetas-genericas", "next-data"];
+    const orden = ["json-embebido", "tarjetas-fravega", "tarjetas-megatone", "tarjetas-ml", "json-ld", "tarjetas-genericas", "next-data"];
     const elegida = orden.find((k) => capas[k].length >= 3) ?? orden.sort((a, b) => capas[b].length - capas[a].length)[0];
     return { items: capas[elegida] ?? [], capa: capas[elegida]?.length ? elegida : null, probadas };
   }
@@ -433,6 +492,25 @@
     if (/captcha|are you a robot|verificaci[oó]n de seguridad/i.test(html.slice(0, 2e4)) && html.length < 6e4) return "la fuente pidi\xF3 un captcha o verificaci\xF3n";
     if (/\/login|iniciar sesi[oó]n/i.test(html.slice(0, 3e3)) && html.length < 3e4) return "la fuente pidi\xF3 iniciar sesi\xF3n";
     return null;
+  }
+  function trazaGenerico(doc) {
+    const L = [];
+    const precios = elementosDePrecio(doc);
+    L.push(`precios "solo precio" encontrados: ${precios.length}`);
+    precios.slice(0, 4).forEach((p, n) => {
+      const partes = [`#${n + 1} "${(p.textContent ?? "").trim()}"`, `anterior=${esAnterior(p)}`];
+      let t = p.parentElement;
+      let nivel = 0;
+      let ancla = null;
+      for (; t && nivel < 9; nivel++, t = t.parentElement) {
+        ancla = Array.from(t.querySelectorAll("a[href]")).find((a) => (a.textContent ?? "").trim().length >= 12) ?? null;
+        if (ancla) break;
+      }
+      partes.push(ancla ? `ancla a ${nivel} niveles ("${(ancla.textContent ?? "").trim().slice(0, 30)}")` : "SIN ancla con texto en 9 niveles");
+      if (t) partes.push(`precios en esa tarjeta=${elementosDePrecio(doc).filter((e) => t.contains(e)).length}`);
+      L.push(partes.join(" | "));
+    });
+    return L;
   }
 
   // src/buscador/buscador.ts
@@ -486,38 +564,37 @@
     const r = await fetch(url, { credentials: "include", redirect: "follow" });
     return { html: await r.text(), status: r.status, urlFinal: r.url };
   }
+  var esperar = (ms) => new Promise((r) => setTimeout(r, ms));
   async function htmlPorPestana(url) {
-    const pestana = await chrome.tabs.create({ url, active: false });
+    const ventana = await chrome.windows.create({ url, type: "popup", focused: false, width: 1100, height: 800 });
+    const tabId = ventana.tabs?.[0]?.id;
+    if (tabId === void 0 || ventana.id === void 0) throw new Error("no pude abrir la ventana de consulta");
     try {
-      await new Promise((resolver, rechazar) => {
-        const limite = setTimeout(() => {
-          chrome.tabs.onUpdated.removeListener(oyente);
-          rechazar(new Error("la pesta\xF1a tard\xF3 m\xE1s de 20 segundos"));
-        }, 2e4);
-        const oyente = (id, info) => {
-          if (id === pestana.id && info.status === "complete") {
-            clearTimeout(limite);
-            chrome.tabs.onUpdated.removeListener(oyente);
-            resolver();
-          }
-        };
-        chrome.tabs.onUpdated.addListener(oyente);
-      });
-      for (let i = 0; i < 5; i++) {
-        await new Promise((r2) => setTimeout(r2, 1e3));
-        const [c] = await chrome.scripting.executeScript({ target: { tabId: pestana.id }, func: () => (document.body?.innerText.match(/\$\s?\d/g) ?? []).length });
-        if (Number(c?.result ?? 0) >= 6) break;
+      let ultimoError = "";
+      for (let t = 0; t < 18e3; t += 700) {
+        await esperar(700);
+        try {
+          const [c] = await chrome.scripting.executeScript({ target: { tabId }, func: () => ({ estado: document.readyState, precios: (document.body?.innerText.match(/\$\s?\d/g) ?? []).length }) });
+          const r = c?.result;
+          if (r && r.estado !== "loading" && r.precios >= 6) break;
+        } catch (e) {
+          ultimoError = String(e.message ?? e);
+        }
       }
-      const [res] = await chrome.scripting.executeScript({ target: { tabId: pestana.id }, func: () => ({ html: document.documentElement.outerHTML, url: location.href }) });
-      const r = res?.result;
-      return { html: String(r?.html ?? ""), status: 200, urlFinal: r?.url };
+      try {
+        const [res] = await chrome.scripting.executeScript({ target: { tabId }, func: () => ({ html: document.documentElement.outerHTML, url: location.href }) });
+        const r = res?.result;
+        return { html: String(r?.html ?? ""), status: 200, urlFinal: r?.url };
+      } catch (e) {
+        throw new Error(`no pude leer la ventana (${String(e.message ?? e)}${ultimoError ? "; antes: " + ultimoError : ""})`);
+      }
     } finally {
-      if (pestana.id) void chrome.tabs.remove(pestana.id);
+      void chrome.windows.remove(ventana.id).catch(() => void 0);
     }
   }
   async function consultarFuente(f, consulta, modo) {
     const primero = await consultarUnaVez(f, consulta, modo);
-    if (primero.ok || modo !== "fetch" || typeof chrome === "undefined" || !chrome.tabs?.create) return primero;
+    if (primero.ok || modo !== "fetch" || typeof chrome === "undefined" || !chrome.windows?.create) return primero;
     const reintento = await consultarUnaVez(f, consulta, "pestana");
     return {
       ...reintento,
@@ -770,6 +847,8 @@
       if (m3 >= 0) L.push(`- fragmento alrededor del primer "polycard": \u2026${corto(limpiar(dec.slice(Math.max(0, m3 - 100), m3 + 700)), 800)}\u2026`);
     }
     if (k === 0) L.push("(no hay scripts grandes con datos)");
+    L.push("## Traza del lector gen\xE9rico");
+    trazaGenerico(doc).forEach((x) => L.push("- " + x));
     const precios = Array.from(doc.body.querySelectorAll("*")).filter((e) => e.children.length === 0 && /^\$\s?[\d.]{5,}/.test((e.textContent ?? "").trim()));
     L.push(`## Elementos que son solo un precio: ${precios.length}`);
     const conteo = /* @__PURE__ */ new Map();
@@ -863,7 +942,7 @@
     ${mediciones.map((m) => `${esc(m.fuente.nombre)}: <span class="${m.ok ? "ok" : "mal"}">${m.ok ? m.items.length + " productos" : "fall\xF3"}</span> en ${(m.ms / 1e3).toFixed(1)} s`).join(" \xB7 ")}`;
     $("fuentes-detalle").innerHTML = mediciones.map((m) => `
     <div class="fuente"><b>${esc(m.fuente.nombre)}</b> \u2014 <span class="${m.ok ? "ok" : "mal"}">${m.ok ? "ley\xF3 " + m.items.length + " productos" : "no se pudo leer"}</span>
-      <div class="chico">${esc(m.url)}<br>${m.status !== void 0 ? "HTTP " + m.status + " \xB7 " : ""}${m.bytes !== void 0 ? (m.bytes / 1024).toFixed(0) + " KB \xB7 " : ""}${(m.ms / 1e3).toFixed(1)} s${m.extraccion?.capa ? " \xB7 capa usada: " + esc(m.extraccion.capa) : ""}${m.reintentoEnPestana ? "<br><b>Se reintent\xF3 en una pesta\xF1a en segundo plano</b> (la consulta directa no trajo productos)" : ""}${m.urlFinal && m.urlFinal !== m.url ? "<br>URL final: " + esc(m.urlFinal) : ""}${m.motivo ? `<br><span class="mal">Motivo: ${esc(m.motivo)}</span>` : ""}
+      <div class="chico">${esc(m.url)}<br>${m.status !== void 0 ? "HTTP " + m.status + " \xB7 " : ""}${m.bytes !== void 0 ? (m.bytes / 1024).toFixed(0) + " KB \xB7 " : ""}${(m.ms / 1e3).toFixed(1)} s${m.extraccion?.capa ? " \xB7 capa usada: " + esc(m.extraccion.capa) : ""}${m.reintentoEnPestana ? "<br><b>Se reintent\xF3 en una ventana chica</b> (la consulta directa no trajo productos)" : ""}${m.urlFinal && m.urlFinal !== m.url ? "<br>URL final: " + esc(m.urlFinal) : ""}${m.motivo ? `<br><span class="mal">Motivo: ${esc(m.motivo)}</span>` : ""}
       ${m.extraccion ? "<br>Productos por capa: " + esc(JSON.stringify(m.extraccion.probadas)) : ""}</div>
       ${m.html ? `<button type="button" class="diag" data-f="${m.fuente.id}">Copiar diagn\xF3stico de esta fuente</button> <span class="chico" id="dm-${m.fuente.id}"></span>` : ""}
       ${m.items.length ? `<details><summary>Ver los primeros productos</summary><table>${m.items.slice(0, 8).map((i) => `<tr><td>${esc(i.titulo.slice(0, 80))}</td><td>${i.moneda === "USD" ? "USD " + i.precio : formatoPesos(i.precio)}</td></tr>`).join("")}</table></details>` : ""}

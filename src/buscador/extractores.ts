@@ -8,7 +8,7 @@ export interface ItemCrudo {
   url: string | null;
   /** Texto suelto de la tarjeta (sirve para detectar "Usado", "Agotado", etc.). */
   texto: string;
-  origen: "json-ld" | "next-data" | "json-embebido" | "tarjetas-ml" | "tarjetas-megatone" | "tarjetas-genericas";
+  origen: "json-ld" | "next-data" | "json-embebido" | "tarjetas-ml" | "tarjetas-megatone" | "tarjetas-fravega" | "tarjetas-genericas";
   agotado?: boolean;
 }
 
@@ -93,16 +93,43 @@ export function extraerTarjetasML(doc: Document, base: string): ItemCrudo[] {
   return salida;
 }
 
-// ---- 4) Tarjetas de Megatone: <h3 class="Nombre …">título</h3><p class="Precio …">$399.999</p>
+// ---- 4) Tarjetas de Megatone. Diseño real (16/11/2026): <a class="producto"> … <div class="nombre"><h3>título</h3></div> … <div class="precios"><div class="lista">$3.515.535</div><div class="promocional">$2.199.999</div></div>
 export function extraerTarjetasMegatone(doc: Document, base: string): ItemCrudo[] {
   const salida: ItemCrudo[] = [];
-  doc.querySelectorAll("h3.Nombre, .Nombre").forEach((n) => {
-    const precioEl = n.parentElement?.querySelector(".Precio") ?? n.nextElementSibling;
-    const precio = numero(precioEl?.textContent ?? "");
-    const titulo = (n.textContent ?? "").trim();
+  const agregarItem = (titulo: string, precio: number | null, href: string | null | undefined, texto: string) => {
     if (!titulo || !precio) return;
+    salida.push({ titulo, precio, moneda: "ARS", url: abs(href, base), texto: texto.replace(/\s+/g, " ").slice(0, 300), origen: "tarjetas-megatone" });
+  };
+  doc.querySelectorAll('a[class~="producto"]').forEach((a) => {
+    const titulo = (a.querySelector(".nombre h3, h3")?.textContent ?? "").replace(/\s+/g, " ").trim();
+    // El precio que se paga es el "promocional"; si no hay descuento, solo hay "lista". No se toma el "precio neto" (sin impuestos) ni la cuota.
+    const el = a.querySelector(".precios .promocional") ?? a.querySelector(".precios .lista");
+    agregarItem(titulo, numero(el?.textContent ?? ""), a.getAttribute("href"), a.textContent ?? "");
+  });
+  if (salida.length) return salida;
+  // Diseño anterior (por si el sitio lo vuelve a usar): <h3 class="Nombre"> + <p class="Precio">
+  doc.querySelectorAll("h3.Nombre").forEach((n) => {
+    const precioEl = n.parentElement?.querySelector(".Precio");
     const a = n.closest("a") ?? n.parentElement?.querySelector("a");
-    salida.push({ titulo, precio, moneda: "ARS", url: abs(a?.getAttribute("href"), base), texto: (n.parentElement?.textContent ?? "").replace(/\s+/g, " ").slice(0, 200), origen: "tarjetas-megatone" });
+    agregarItem((n.textContent ?? "").trim(), numero(precioEl?.textContent ?? ""), a?.getAttribute("href"), n.parentElement?.textContent ?? "");
+  });
+  return salida;
+}
+
+// ---- 4b) Tarjetas de Frávega. Se apoya en un atributo estable: data-test-id="product-price" (las clases cambian en cada versión)
+export function extraerTarjetasFravega(doc: Document, base: string): ItemCrudo[] {
+  const salida: ItemCrudo[] = [];
+  const todos = elementosDePrecio(doc);
+  doc.querySelectorAll('[data-test-id="product-price"]').forEach((bloque) => {
+    const a = bloque.closest("a[href]") as HTMLAnchorElement | null;
+    const tarjeta = bloque.closest("article") ?? a ?? bloque.parentElement;
+    if (!tarjeta) return;
+    // De los precios del bloque se descarta el "sin impuestos" y se toma el MENOR (el otro es el de lista).
+    const candidatos = todos.filter((e) => bloque.contains(e) && !esSinImpuestos(e));
+    const precio = candidatos.map((e) => numero(e.textContent ?? "")).filter((n): n is number => n !== null).sort((x, y) => x - y)[0];
+    const titulo = tituloDeTarjeta(tarjeta, a ?? tarjeta);
+    if (!precio || titulo.length < 8) return;
+    salida.push({ titulo: titulo.slice(0, 200), precio, moneda: "ARS", url: abs(a?.getAttribute("href"), base), texto: (tarjeta.textContent ?? "").replace(/\s+/g, " ").slice(0, 300), origen: "tarjetas-fravega" });
   });
   return salida;
 }
@@ -247,6 +274,37 @@ export function literalesGrandes(texto: string, minimo = 3000): string[] {
   return salida;
 }
 
+/**
+ * Mercado Libre (forma real vista el 16/11/2026): …"metadata":{…,"url":"www.mercadolibre.com.ar/…"} … "components":[{"type":"title","id":"title","title":{"text":"…"}} … {"type":"price","price":{"current_price":{"value":2099999,"currency":"ARS"}}} …
+ * Se lee con expresiones sobre el TEXTO: no depende de que el JSON se pueda recorrer entero ni de su profundidad.
+ */
+export function extraerPolycardsPorTexto(texto: string, base: string): ItemCrudo[] {
+  const salida: ItemCrudo[] = [];
+  const vistos = new Set<string>();
+  const marcas = Array.from(texto.matchAll(/"type":"title","id":"title","title":\{"text":"((?:[^"\\]|\\.)*)"/g));
+  marcas.forEach((m, k) => {
+    const i = m.index ?? 0;
+    const hasta = Math.min(marcas[k + 1]?.index ?? texto.length, i + 9000);
+    const ventana = texto.slice(i, hasta);
+    const mp = ventana.match(/"current_price":\{"value":(\d+(?:\.\d+)?),"currency":"([A-Za-z]+)"/);
+    if (!mp) return;
+    let titulo = m[1];
+    try { titulo = JSON.parse(`"${m[1]}"`); } catch { /* se deja como vino */ }
+    // La url está en "metadata" (antes de los componentes): se busca hacia atrás.
+    const antes = texto.slice(Math.max(0, i - 7000), i);
+    const posMeta = antes.lastIndexOf('"metadata":{');
+    const mu = posMeta >= 0 ? antes.slice(posMeta, posMeta + 2500).match(/"url":"((?:[^"\\]|\\.)*)"/) : null;
+    let url: string | null = null;
+    if (mu) { try { url = JSON.parse(`"${mu[1]}"`); } catch { url = mu[1]; } }
+    const precio = Number(mp[1]);
+    const clave = `${titulo}|${precio}`;
+    if (!precio || titulo.length < 8 || vistos.has(clave)) return;
+    vistos.add(clave);
+    salida.push({ titulo: String(titulo).slice(0, 200), precio, moneda: /^u/i.test(mp[2]) ? "USD" : "ARS", url: abs(url, base), texto: ventana.slice(0, 1500).toLowerCase(), origen: "json-embebido" });
+  });
+  return salida;
+}
+
 export function extraerJsonEmbebido(doc: Document, base: string): ItemCrudo[] {
   const salida: ItemCrudo[] = [];
   const vistos = new Set<string>();
@@ -262,7 +320,7 @@ export function extraerJsonEmbebido(doc: Document, base: string): ItemCrudo[] {
     return { v, m: String(o?.currency ?? o?.currency_id ?? "ARS").toUpperCase().startsWith("U") ? "USD" : "ARS" };
   };
   const caminar = (n: any, prof: number): void => {
-    if (!n || typeof n !== "object" || prof > 18) return;
+    if (!n || typeof n !== "object" || prof > 40) return;
     if (Array.isArray(n)) { n.forEach((x) => caminar(x, prof + 1)); return; }
     // Forma 1 (estilo "polycard"): { metadata:{url}, components:[ {type:"title", title:{text}}, {type:"price", price:{current_price:{value}}} ] }
     if (Array.isArray(n.components)) {
@@ -287,7 +345,10 @@ export function extraerJsonEmbebido(doc: Document, base: string): ItemCrudo[] {
     const t = s.textContent ?? "";
     if (t.length < 5000 || /application\/ld\+json/.test(s.getAttribute("type") ?? "")) return;
     // Primero el script tal cual; después cada texto largo desenvuelto (caso Mercado Libre).
-    for (const fuente of [t, ...literalesGrandes(t)]) objetosJson(fuente).forEach((o) => caminar(o, 0));
+    const fuentes = [t, ...literalesGrandes(t)];
+    for (const fuente of fuentes) objetosJson(fuente).forEach((o) => caminar(o, 0));
+    // Respaldo: lectura por texto (si recorrer el JSON no alcanzó, p. ej. por profundidad o por un detalle del formato).
+    if (salida.length < 3) for (const fuente of fuentes) for (const i of extraerPolycardsPorTexto(fuente, base)) agregar(i.titulo, i.precio, i.moneda, i.url, i.texto);
   });
   return salida;
 }
@@ -301,12 +362,13 @@ export function extraerTodo(doc: Document, base: string): ResultadoExtraccion {
     "next-data": extraerNextData(doc, base),
     "tarjetas-ml": extraerTarjetasML(doc, base),
     "tarjetas-megatone": extraerTarjetasMegatone(doc, base),
+    "tarjetas-fravega": extraerTarjetasFravega(doc, base),
     "tarjetas-genericas": extraerGenerico(doc, base),
     "json-embebido": extraerJsonEmbebido(doc, base),
   };
   const probadas = Object.fromEntries(Object.entries(capas).map(([k, v]) => [k, v.length]));
   // Preferimos datos estructurados si hay; si no, la capa con más resultados.
-  const orden = ["json-ld", "json-embebido", "tarjetas-ml", "tarjetas-megatone", "tarjetas-genericas", "next-data"];
+  const orden = ["json-embebido", "tarjetas-fravega", "tarjetas-megatone", "tarjetas-ml", "json-ld", "tarjetas-genericas", "next-data"];
   const elegida = orden.find((k) => capas[k].length >= 3) ?? orden.sort((a, b) => capas[b].length - capas[a].length)[0];
   return { items: capas[elegida] ?? [], capa: capas[elegida]?.length ? elegida : null, probadas };
 }
@@ -318,4 +380,25 @@ export function detectarBloqueo(html: string, status: number): string | null {
   if (/captcha|are you a robot|verificaci[oó]n de seguridad/i.test(html.slice(0, 20000)) && html.length < 60000) return "la fuente pidió un captcha o verificación";
   if (/\/login|iniciar sesi[oó]n/i.test(html.slice(0, 3000)) && html.length < 30000) return "la fuente pidió iniciar sesión";
   return null;
+}
+
+/** Para el diagnóstico: explica qué hizo el lector genérico con los primeros precios (por qué los aceptó o los descartó). */
+export function trazaGenerico(doc: Document): string[] {
+  const L: string[] = [];
+  const precios = elementosDePrecio(doc);
+  L.push(`precios "solo precio" encontrados: ${precios.length}`);
+  precios.slice(0, 4).forEach((p, n) => {
+    const partes = [`#${n + 1} "${(p.textContent ?? "").trim()}"`, `anterior=${esAnterior(p)}`];
+    let t: Element | null = p.parentElement;
+    let nivel = 0;
+    let ancla: Element | null = null;
+    for (; t && nivel < 9; nivel++, t = t.parentElement) {
+      ancla = Array.from(t.querySelectorAll("a[href]")).find((a) => (a.textContent ?? "").trim().length >= 12) ?? null;
+      if (ancla) break;
+    }
+    partes.push(ancla ? `ancla a ${nivel} niveles ("${(ancla.textContent ?? "").trim().slice(0, 30)}")` : "SIN ancla con texto en 9 niveles");
+    if (t) partes.push(`precios en esa tarjeta=${elementosDePrecio(doc).filter((e) => t!.contains(e)).length}`);
+    L.push(partes.join(" | "));
+  });
+  return L;
 }

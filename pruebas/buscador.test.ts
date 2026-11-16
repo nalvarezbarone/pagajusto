@@ -15,24 +15,27 @@ describe("Megatone: la búsqueda que usa el propio sitio", () => {
   it("URL de resultados", () => expect(megatone.url("ps5 slim")).toBe("https://www.megatone.net/resultados-busqueda/?q=ps5%20slim"));
 });
 
-describe("plan B automático: pestaña en segundo plano", () => {
+describe("plan B automático: ventana chica visible", () => {
   const tabla = (n: number) => `<ul>${Array.from({ length: n }, (_, i) => `<li><a href="/producto/${i}/">Consola PS5 Slim Digital número ${i}</a><span>$ ${1869999 + i}</span></li>`).join("")}</ul>`;
-  it("si el directo no trae productos, reintenta en pestaña y lo informa", async () => {
+  const stubChrome = (html: string) => {
+    const resultados: unknown[] = [{ result: { estado: "complete", precios: 10 } }, { result: { html, url: "https://www.megatone.net/resultados-busqueda/?q=ps5&p=1" } }];
+    const remove = vi.fn(async () => undefined);
+    vi.stubGlobal("chrome", { windows: { create: vi.fn(async () => ({ id: 3, tabs: [{ id: 7 }] })), remove }, scripting: { executeScript: async () => [resultados.shift()] } });
+    return remove;
+  };
+  it("si el directo no trae productos, reintenta en ventana, lo informa y la cierra", async () => {
     vi.stubGlobal("fetch", async () => respuesta("<html><body>cargando…</body></html>"));
-    const ejecuciones: unknown[] = [{ result: 10 }, { result: { html: tabla(3), url: "https://www.megatone.net/resultados-busqueda/?q=ps5" } }];
-    vi.stubGlobal("chrome", {
-      tabs: { create: async () => ({ id: 7 }), remove: async () => undefined, onUpdated: { addListener: (fn: (id: number, i: { status: string }) => void) => fn(7, { status: "complete" }), removeListener: () => undefined } },
-      scripting: { executeScript: async () => [ejecuciones.shift()] },
-    });
+    const remove = stubChrome(tabla(3));
     const m = await consultarFuente(megatone, "ps5", "fetch");
     expect(m.ok).toBe(true);
     expect(m.reintentoEnPestana).toBe(true);
     expect(m.items).toHaveLength(3);
+    expect(remove).toHaveBeenCalledWith(3);
   });
-  it("si el directo ya funciona, no abre pestañas", async () => {
+  it("si el directo ya funciona, no abre ventanas", async () => {
     vi.stubGlobal("fetch", async () => respuesta(tabla(3)));
     const crear = vi.fn();
-    vi.stubGlobal("chrome", { tabs: { create: crear } });
+    vi.stubGlobal("chrome", { windows: { create: crear } });
     const m = await consultarFuente(megatone, "ps5", "fetch");
     expect(m.ok).toBe(true);
     expect(crear).not.toHaveBeenCalled();

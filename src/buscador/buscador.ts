@@ -49,7 +49,7 @@ export interface Medicion {
   url: string;
   extraccion?: ResultadoExtraccion;
   items: ItemCrudo[];
-  /** true si la consulta directa falló y se reintentó en una pestaña en segundo plano. */
+  /** true si la consulta directa falló y se reintentó en una ventana en segundo plano. */
   reintentoEnPestana?: boolean;
   /** URL final tras redirecciones (modo pestaña). */
   urlFinal?: string;
@@ -63,35 +63,43 @@ async function htmlPorFetch(url: string): Promise<{ html: string; status: number
   return { html: await r.text(), status: r.status, urlFinal: r.url };
 }
 
-/** Plan B: abre la búsqueda en una pestaña en segundo plano (como si la persona la visitara) y lee el HTML ya renderizado. */
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Plan B: abre la búsqueda en una ventana chica, VISIBLE pero sin quitarte el foco, y lee el HTML ya dibujado.
+ * Una pestaña en segundo plano NO sirve: el navegador la "duerme" y los productos no se dibujan (lo comprobó el dueño el 16/11/2026).
+ */
 async function htmlPorPestana(url: string): Promise<{ html: string; status: number; urlFinal?: string }> {
-  const pestana = await chrome.tabs.create({ url, active: false });
+  const ventana = await chrome.windows.create({ url, type: "popup", focused: false, width: 1100, height: 800 });
+  const tabId = ventana.tabs?.[0]?.id;
+  if (tabId === undefined || ventana.id === undefined) throw new Error("no pude abrir la ventana de consulta");
   try {
-    await new Promise<void>((resolver, rechazar) => {
-      const limite = setTimeout(() => { chrome.tabs.onUpdated.removeListener(oyente); rechazar(new Error("la pestaña tardó más de 20 segundos")); }, 20000);
-      const oyente = (id: number, info: chrome.tabs.TabChangeInfo) => {
-        if (id === pestana.id && info.status === "complete") { clearTimeout(limite); chrome.tabs.onUpdated.removeListener(oyente); resolver(); }
-      };
-      chrome.tabs.onUpdated.addListener(oyente);
-    });
-    // Espera (hasta 5 s) a que la página dibuje los productos: cuando aparecen varios precios en pantalla.
-    for (let i = 0; i < 5; i++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      const [c] = await chrome.scripting.executeScript({ target: { tabId: pestana.id! }, func: () => (document.body?.innerText.match(/\$\s?\d/g) ?? []).length });
-      if (Number(c?.result ?? 0) >= 6) break;
+    // Espera (hasta 18 s) a que la página dibuje los productos: cuando hay varios precios en pantalla.
+    let ultimoError = "";
+    for (let t = 0; t < 18000; t += 700) {
+      await esperar(700);
+      try {
+        const [c] = await chrome.scripting.executeScript({ target: { tabId }, func: () => ({ estado: document.readyState, precios: (document.body?.innerText.match(/\$\s?\d/g) ?? []).length }) });
+        const r = c?.result as { estado: string; precios: number } | undefined;
+        if (r && r.estado !== "loading" && r.precios >= 6) break;
+      } catch (e) { ultimoError = String((e as Error).message ?? e); /* la página todavía no deja leerla: se reintenta */ }
     }
-    const [res] = await chrome.scripting.executeScript({ target: { tabId: pestana.id! }, func: () => ({ html: document.documentElement.outerHTML, url: location.href }) });
-    const r = res?.result as { html: string; url: string } | undefined;
-    return { html: String(r?.html ?? ""), status: 200, urlFinal: r?.url };
+    try {
+      const [res] = await chrome.scripting.executeScript({ target: { tabId }, func: () => ({ html: document.documentElement.outerHTML, url: location.href }) });
+      const r = res?.result as { html: string; url: string } | undefined;
+      return { html: String(r?.html ?? ""), status: 200, urlFinal: r?.url };
+    } catch (e) {
+      throw new Error(`no pude leer la ventana (${String((e as Error).message ?? e)}${ultimoError ? "; antes: " + ultimoError : ""})`);
+    }
   } finally {
-    if (pestana.id) void chrome.tabs.remove(pestana.id);
+    void chrome.windows.remove(ventana.id).catch(() => undefined);
   }
 }
 
 /** Consulta una fuente. Si en modo directo no se pudo leer nada, reintenta UNA vez en una pestaña en segundo plano (plan B). */
 export async function consultarFuente(f: FuenteDef, consulta: string, modo: Modo): Promise<Medicion> {
   const primero = await consultarUnaVez(f, consulta, modo);
-  if (primero.ok || modo !== "fetch" || typeof chrome === "undefined" || !chrome.tabs?.create) return primero;
+  if (primero.ok || modo !== "fetch" || typeof chrome === "undefined" || !chrome.windows?.create) return primero;
   const reintento = await consultarUnaVez(f, consulta, "pestana");
   return {
     ...reintento,
