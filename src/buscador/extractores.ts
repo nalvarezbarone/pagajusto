@@ -22,6 +22,7 @@ const numero = (v: unknown): number | null => {
 };
 const abs = (href: string | null | undefined, base: string): string | null => {
   if (!href) return null;
+  if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}\//i.test(href)) href = "https://" + href; // "www.sitio.com/ruta" sin https
   try { return new URL(href, base).toString(); } catch { return null; }
 };
 
@@ -122,7 +123,26 @@ function elementosDePrecio(doc: Document): Element[] {
   return salida;
 }
 
-const esAnterior = (el: Element) => !!el.closest("s, del, strike, [class*='previous'], [class*='old'], [class*='tachad'], [class*='before'], [class*='antes']");
+/** ¿Es un precio anterior/tachado? Solo se mira el propio elemento y 3 niveles hacia arriba (no toda la página), y por palabras completas. */
+const CLASE_ANTERIOR = /(?:^|[\s_-])(?:old|previous|before|antes|strike|strikethrough|tachad[oa]|list-?price)(?:$|[\s_-])/i;
+function esAnterior(el: Element): boolean {
+  let e: Element | null = el;
+  for (let i = 0; e && i < 4; i++, e = e.parentElement) {
+    if (["S", "DEL", "STRIKE"].includes(e.tagName)) return true;
+    if (CLASE_ANTERIOR.test(typeof e.className === "string" ? e.className : "")) return true;
+  }
+  return false;
+}
+
+/** El nombre del producto: un encabezado, o el primer texto "suelto" largo de la tarjeta que no sea un precio ni "Vendido por…". */
+function tituloDeTarjeta(tarjeta: Element, ancla: Element): string {
+  const limpio = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
+  const h = limpio(tarjeta.querySelector("h1,h2,h3,h4")?.textContent);
+  if (h.length >= 8) return h;
+  const hojas = Array.from(tarjeta.querySelectorAll("*")).filter((e) => e.children.length === 0);
+  const hoja = hojas.map((e) => limpio(e.textContent)).find((t) => t.length >= 12 && t.length <= 180 && !/[$]\s?\d/.test(t) && !/^(vendido por|env[ií]o|llega|retir|\d+% ?off|precio s|cuotas?)/i.test(t));
+  return hoja ?? limpio(ancla.textContent).slice(0, 120);
+}
 
 export function extraerGenerico(doc: Document, base: string): ItemCrudo[] {
   const porTarjeta = new Map<Element, { precio: Element }>();
@@ -139,13 +159,18 @@ export function extraerGenerico(doc: Document, base: string): ItemCrudo[] {
     // Un contenedor con muchos precios "actuales" es la lista entera, no una tarjeta.
     const actuales = elementosDePrecioEn(tarjeta).filter((e) => !esAnterior(e));
     if (actuales.length > 3) continue;
-    if (!porTarjeta.has(tarjeta)) porTarjeta.set(tarjeta, { precio: actuales.find((e) => !esCuotaTexto(e)) ?? p });
+    if (!porTarjeta.has(tarjeta)) {
+      // Entre los precios de la tarjeta (sin cuotas ni "sin impuestos") el que se paga es el MENOR: el otro es el de lista, aunque su tachado sea solo CSS.
+      const candidatos = actuales.filter((e) => !esCuotaTexto(e) && !esSinImpuestos(e));
+      const elegido = candidatos.sort((a, b) => (numero(a.textContent ?? "") ?? Infinity) - (numero(b.textContent ?? "") ?? Infinity))[0];
+      if (elegido) porTarjeta.set(tarjeta, { precio: elegido });
+    }
   }
   const vistos = new Set<string>();
   const salida: ItemCrudo[] = [];
   for (const [tarjeta, { precio }] of porTarjeta) {
     const ancla = Array.from(tarjeta.querySelectorAll("a[href]")).find((a) => (a.textContent ?? "").trim().length >= 12) as HTMLAnchorElement;
-    const titulo = (tarjeta.querySelector("h1,h2,h3,h4")?.textContent ?? ancla.textContent ?? "").replace(/\s+/g, " ").trim();
+    const titulo = tituloDeTarjeta(tarjeta, ancla);
     const txt = (precio.textContent ?? "").replace(/\s+/g, " ").trim();
     const n = numero(txt);
     if (!n || titulo.length < 8) continue;
@@ -161,8 +186,18 @@ export function extraerGenerico(doc: Document, base: string): ItemCrudo[] {
 function elementosDePrecioEn(raiz: Element): Element[] {
   return elementosDePrecio(raiz.ownerDocument).filter((e) => raiz.contains(e));
 }
-/** ¿Este precio es el de una cuota? (mira el texto del contenedor inmediato: "12 cuotas de", "por mes") */
-const esCuotaTexto = (el: Element) => /cuotas?\b|por mes/i.test((el.parentElement?.parentElement?.textContent ?? el.parentElement?.textContent ?? "").slice(0, 120));
+const esSinImpuestos = (el: Element) => /s\/\s?imp|sin impuestos/i.test((el.parentElement?.textContent ?? "").slice(0, 80));
+
+/** ¿Este precio es el de una cuota? Se mira solo el texto inmediato: lo que viene justo antes ("12 cuotas de") y justo después ("por mes"). */
+function esCuotaTexto(el: Element): boolean {
+  const cont = el.parentElement?.textContent ?? "";
+  const mio = el.textContent ?? "";
+  const i = cont.indexOf(mio);
+  if (i < 0) return false;
+  const antes = cont.slice(Math.max(0, i - 45), i);
+  const despues = cont.slice(i + mio.length, i + mio.length + 18);
+  return /cuotas?\s*(?:sin inter[eé]s\s*)?(?:de|x)?\s*$/i.test(antes) || /\bx\s?\d{1,2}\s*$/i.test(antes) || /^\s*(?:por mes|\/\s?mes|c\/u)/i.test(despues);
+}
 
 // ---- 6) JSON embebido en <script> (Mercado Libre y otros dibujan la lista desde datos incluidos en la página)
 /** Saca los objetos JSON de primer nivel que hay dentro de un script JS ("x = {…};"), respetando comillas. */
@@ -184,6 +219,30 @@ export function objetosJson(texto: string, maxObjetos = 12): unknown[] {
     if (fin === -1) break;
     if (fin - ini > 2000) { try { salida.push(JSON.parse(texto.slice(ini, fin + 1))); } catch { /* no era JSON puro */ } }
     i = fin + 1;
+  }
+  return salida;
+}
+
+/**
+ * Mercado Libre pasa los datos como un TEXTO entre comillas dentro de una llamada: q("0:{\\"optimizedResponse\\":…").
+ * Esta función encuentra esos textos largos y los "desenvuelve" (les saca el escapado), para poder leer el JSON de adentro.
+ */
+export function literalesGrandes(texto: string, minimo = 3000): string[] {
+  const salida: string[] = [];
+  const tope = Math.min(texto.length, 4_000_000);
+  let i = 0;
+  while (i < tope) {
+    const ini = texto.indexOf('"', i);
+    if (ini === -1) break;
+    let j = ini + 1, esc = false;
+    for (; j < tope; j++) {
+      const c = texto[j];
+      if (esc) { esc = false; continue; }
+      if (c === "\\") esc = true; else if (c === '"') break;
+    }
+    if (j >= tope) break;
+    if (j - ini > minimo) { try { salida.push(JSON.parse(texto.slice(ini, j + 1)) as string); } catch { /* no era un texto JSON válido */ } }
+    i = j + 1;
   }
   return salida;
 }
@@ -227,7 +286,8 @@ export function extraerJsonEmbebido(doc: Document, base: string): ItemCrudo[] {
   doc.querySelectorAll("script:not([src])").forEach((s) => {
     const t = s.textContent ?? "";
     if (t.length < 5000 || /application\/ld\+json/.test(s.getAttribute("type") ?? "")) return;
-    objetosJson(t).forEach((o) => caminar(o, 0));
+    // Primero el script tal cual; después cada texto largo desenvuelto (caso Mercado Libre).
+    for (const fuente of [t, ...literalesGrandes(t)]) objetosJson(fuente).forEach((o) => caminar(o, 0));
   });
   return salida;
 }

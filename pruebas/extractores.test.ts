@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { detectarBloqueo, extraerGenerico, extraerJsonEmbebido, objetosJson, extraerJsonLd, extraerNextData, extraerTarjetasML, extraerTarjetasMegatone, extraerTodo } from "../src/buscador/extractores";
+import { detectarBloqueo, extraerGenerico, extraerJsonEmbebido, literalesGrandes, objetosJson, extraerJsonLd, extraerNextData, extraerTarjetasML, extraerTarjetasMegatone, extraerTodo } from "../src/buscador/extractores";
 
 const doc = (html: string) => { document.documentElement.innerHTML = html; return document; };
 const BASE = "https://ejemplo.com.ar/lista";
@@ -114,5 +114,40 @@ describe("JSON embebido en <script> (Mercado Libre dibuja la lista desde datos)"
   });
   it("objetosJson ignora lo que no es JSON", () => {
     expect(objetosJson("if(a){b()} " + JSON.stringify({ k: "z".repeat(2500) }))).toHaveLength(1);
+  });
+});
+
+describe("datos escritos como texto escapado (Mercado Libre: q(\"0:{\\\"…\"))", () => {
+  const tarjeta = (t: string, v: number, url: string) => ({ polycard: { metadata: { id: "MLA1", url }, components: [{ type: "title", title: { text: t } }, { type: "price", price: { current_price: { value: v, currency: "ARS" } } }] } });
+  const datos = { optimizedResponse: { results: [tarjeta("Sony Playstation 5 Slim Digital 1tb", 1899999, "www.mercadolibre.com.ar/sony-ps5/p/MLA1"), tarjeta("Consola Playstation 5 Slim Standard", 1999999, "https://www.mercadolibre.com.ar/ps5/p/MLA2"), tarjeta("Playstation 5 Slim Astro Bot Gt7", 1869999, "https://www.mercadolibre.com.ar/ps5b/p/MLA3")] }, relleno: "z".repeat(5000) };
+  const js = `_n.ctx.s["nr"].q(${JSON.stringify("0:" + JSON.stringify(datos))});_n.ctx.s["nr"].q("1:[]");`;
+  const pagina = () => { document.documentElement.innerHTML = `<body><script>${js}</script></body>`; return document; };
+
+  it("literalesGrandes desenvuelve el texto", () => {
+    const l = literalesGrandes(js);
+    expect(l).toHaveLength(1);
+    expect(l[0].startsWith('0:{"optimizedResponse"')).toBe(true);
+  });
+  it("lee los productos de adentro del texto escapado", () => {
+    const r = extraerJsonEmbebido(pagina(), "https://listado.mercadolibre.com.ar/ps5-slim");
+    expect(r.map((x) => x.precio)).toEqual([1899999, 1999999, 1869999]);
+    expect(r[0].url).toBe("https://www.mercadolibre.com.ar/sony-ps5/p/MLA1"); // la url sin https se completa
+  });
+});
+
+describe("Frávega real (tarjeta copiada del diagnóstico del dueño, 16/11/2026)", () => {
+  const tarjeta = (t: string, ant: string, act: string, sin: string, href: string) => `<article class="sc-87b0945d-1 bwMsmt"><a class="sc-87b0945d-3 dQujLs" href="${href}"><div class="sc-84d95419-0 jcbvdu"><div class="sc-87b0945d-0 frSXlL"><div><span class="sc-1fa74e6c-0 kUaLHc">${t}</span><p class="sc-1a6e2bdb-0 gEGRJy">Vendido por <!-- -->Maxihome</p></div><div data-test-id="product-price" class="sc-b3af6b1a-0 cOAVlH"><div class="sc-b3af6b1a-3 jWfKDq"><div class="sc-b3af6b1a-1 fiVmPH"><span class="sc-e081bce1-0 eudnWN">${ant}</span><span data-test-id="discount-tag" class="sc-b3af6b1a-4 dlxdmf">34</span></div><span class="sc-1d9b1d9e-0 OZgQ">${act}</span></div><p class="sc-b3af6b1a-2 bBZuDj">Precio s/imp. nac.<!-- --> <!-- -->${sin}</p></div></div></div></a></article>`;
+  const lista = `<main><div class="image-placeholder holder"><section>${tarjeta("PlayStation PS5 Slim digital 825GB", "$3.327.812", "$2.179.999", "$1.972.850", "/p/a")}${tarjeta("Consola PS5 Slim Standard 1TB Astro Bot", "$2.900.000", "$2.499.999", "$2.300.000", "/p/b")}${tarjeta("Sony PlayStation 5 Slim Digital Gt7", "$2.100.000", "$1.869.999", "$1.700.000", "/p/c")}</section></div></main>`;
+  it("toma el precio que se paga (el menor), no el de lista ni el 'sin impuestos'", () => {
+    const r = extraerGenerico(doc(lista), "https://www.fravega.com/l/");
+    expect(r.map((x) => x.precio)).toEqual([2179999, 2499999, 1869999]);
+    expect(r[0]).toMatchObject({ titulo: "PlayStation PS5 Slim digital 825GB", url: "https://www.fravega.com/p/a" });
+  });
+  it("un contenedor de la página con 'holder' o 'old' en la clase NO invalida todos los precios (el error real)", () => {
+    expect(extraerGenerico(doc(lista), "https://www.fravega.com/l/")).toHaveLength(3);
+  });
+  it("sigue ignorando un precio realmente tachado con clase 'previous'", () => {
+    const d = doc(`<ul>${[1, 2, 3].map((i) => `<li><a href="/p/${i}">Producto de prueba número ${i}</a><span class="price-previous">$ 9.000.000</span><span class="price-now">$ ${i}.000.000</span></li>`).join("")}</ul>`);
+    expect(extraerGenerico(d, "https://x.com/").map((x) => x.precio)).toEqual([1000000, 2000000, 3000000]);
   });
 });

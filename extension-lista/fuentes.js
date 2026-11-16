@@ -126,6 +126,7 @@
   };
   var abs = (href, base) => {
     if (!href) return null;
+    if (/^(?:[a-z0-9-]+\.)+[a-z]{2,}\//i.test(href)) href = "https://" + href;
     try {
       return new URL(href, base).toString();
     } catch {
@@ -235,7 +236,23 @@
     });
     return salida;
   }
-  var esAnterior = (el) => !!el.closest("s, del, strike, [class*='previous'], [class*='old'], [class*='tachad'], [class*='before'], [class*='antes']");
+  var CLASE_ANTERIOR = /(?:^|[\s_-])(?:old|previous|before|antes|strike|strikethrough|tachad[oa]|list-?price)(?:$|[\s_-])/i;
+  function esAnterior(el) {
+    let e = el;
+    for (let i = 0; e && i < 4; i++, e = e.parentElement) {
+      if (["S", "DEL", "STRIKE"].includes(e.tagName)) return true;
+      if (CLASE_ANTERIOR.test(typeof e.className === "string" ? e.className : "")) return true;
+    }
+    return false;
+  }
+  function tituloDeTarjeta(tarjeta, ancla) {
+    const limpio = (t) => (t ?? "").replace(/\s+/g, " ").trim();
+    const h = limpio(tarjeta.querySelector("h1,h2,h3,h4")?.textContent);
+    if (h.length >= 8) return h;
+    const hojas = Array.from(tarjeta.querySelectorAll("*")).filter((e) => e.children.length === 0);
+    const hoja = hojas.map((e) => limpio(e.textContent)).find((t) => t.length >= 12 && t.length <= 180 && !/[$]\s?\d/.test(t) && !/^(vendido por|env[ií]o|llega|retir|\d+% ?off|precio s|cuotas?)/i.test(t));
+    return hoja ?? limpio(ancla.textContent).slice(0, 120);
+  }
   function extraerGenerico(doc, base) {
     const porTarjeta = /* @__PURE__ */ new Map();
     for (const p of elementosDePrecio(doc)) {
@@ -249,13 +266,17 @@
       if (!tarjeta || !ancla) continue;
       const actuales = elementosDePrecioEn(tarjeta).filter((e) => !esAnterior(e));
       if (actuales.length > 3) continue;
-      if (!porTarjeta.has(tarjeta)) porTarjeta.set(tarjeta, { precio: actuales.find((e) => !esCuotaTexto(e)) ?? p });
+      if (!porTarjeta.has(tarjeta)) {
+        const candidatos = actuales.filter((e) => !esCuotaTexto(e) && !esSinImpuestos(e));
+        const elegido = candidatos.sort((a, b) => (numero(a.textContent ?? "") ?? Infinity) - (numero(b.textContent ?? "") ?? Infinity))[0];
+        if (elegido) porTarjeta.set(tarjeta, { precio: elegido });
+      }
     }
     const vistos = /* @__PURE__ */ new Set();
     const salida = [];
     for (const [tarjeta, { precio }] of porTarjeta) {
       const ancla = Array.from(tarjeta.querySelectorAll("a[href]")).find((a) => (a.textContent ?? "").trim().length >= 12);
-      const titulo = (tarjeta.querySelector("h1,h2,h3,h4")?.textContent ?? ancla.textContent ?? "").replace(/\s+/g, " ").trim();
+      const titulo = tituloDeTarjeta(tarjeta, ancla);
       const txt = (precio.textContent ?? "").replace(/\s+/g, " ").trim();
       const n = numero(txt);
       if (!n || titulo.length < 8) continue;
@@ -276,7 +297,16 @@
   function elementosDePrecioEn(raiz) {
     return elementosDePrecio(raiz.ownerDocument).filter((e) => raiz.contains(e));
   }
-  var esCuotaTexto = (el) => /cuotas?\b|por mes/i.test((el.parentElement?.parentElement?.textContent ?? el.parentElement?.textContent ?? "").slice(0, 120));
+  var esSinImpuestos = (el) => /s\/\s?imp|sin impuestos/i.test((el.parentElement?.textContent ?? "").slice(0, 80));
+  function esCuotaTexto(el) {
+    const cont2 = el.parentElement?.textContent ?? "";
+    const mio = el.textContent ?? "";
+    const i = cont2.indexOf(mio);
+    if (i < 0) return false;
+    const antes = cont2.slice(Math.max(0, i - 45), i);
+    const despues = cont2.slice(i + mio.length, i + mio.length + 18);
+    return /cuotas?\s*(?:sin inter[eé]s\s*)?(?:de|x)?\s*$/i.test(antes) || /\bx\s?\d{1,2}\s*$/i.test(antes) || /^\s*(?:por mes|\/\s?mes|c\/u)/i.test(despues);
+  }
   function objetosJson(texto, maxObjetos = 12) {
     const salida = [];
     let i = 0;
@@ -308,6 +338,34 @@
         }
       }
       i = fin + 1;
+    }
+    return salida;
+  }
+  function literalesGrandes(texto, minimo = 3e3) {
+    const salida = [];
+    const tope = Math.min(texto.length, 4e6);
+    let i = 0;
+    while (i < tope) {
+      const ini = texto.indexOf('"', i);
+      if (ini === -1) break;
+      let j = ini + 1, esc2 = false;
+      for (; j < tope; j++) {
+        const c = texto[j];
+        if (esc2) {
+          esc2 = false;
+          continue;
+        }
+        if (c === "\\") esc2 = true;
+        else if (c === '"') break;
+      }
+      if (j >= tope) break;
+      if (j - ini > minimo) {
+        try {
+          salida.push(JSON.parse(texto.slice(ini, j + 1)));
+        } catch {
+        }
+      }
+      i = j + 1;
     }
     return salida;
   }
@@ -351,7 +409,7 @@
     doc.querySelectorAll("script:not([src])").forEach((s) => {
       const t = s.textContent ?? "";
       if (t.length < 5e3 || /application\/ld\+json/.test(s.getAttribute("type") ?? "")) return;
-      objetosJson(t).forEach((o) => caminar(o, 0));
+      for (const fuente of [t, ...literalesGrandes(t)]) objetosJson(fuente).forEach((o) => caminar(o, 0));
     });
     return salida;
   }
@@ -690,10 +748,15 @@
       if (t.length < 5e4 || k >= 1) continue;
       k++;
       L.push(`- script de ${t.length} caracteres | empieza con: ${corto(limpiar(t.slice(0, 160)), 160)}`);
-      L.push(`- apariciones: polycard=${(t.match(/polycard/gi) ?? []).length}, "components"=${(t.match(/"components"/g) ?? []).length}, "current_price"=${(t.match(/current_price/g) ?? []).length}, "price"=${(t.match(/"price"/g) ?? []).length}`);
-      const m = t.search(/"components"\s*:\s*\[/);
-      const m2 = m >= 0 ? m : t.search(/"(?:title|name)"\s*:\s*"[^"]*(?:ps5|playstation)/i);
-      if (m2 >= 0) L.push(`- fragmento alrededor del primer producto: \u2026${corto(limpiar(t.slice(Math.max(0, m2 - 300), m2 + 1500)), 1800)}\u2026`);
+      const lit = literalesGrandes(t);
+      const dec = lit.length ? lit.join("\n") : t;
+      L.push(`- textos largos desenvueltos: ${lit.length} (${lit.map((x) => x.length).slice(0, 5).join(", ")} caracteres)`);
+      L.push(`- empieza con (desenvuelto): ${corto(limpiar(dec.slice(0, 200)), 200)}`);
+      L.push(`- apariciones: "polycard"=${(dec.match(/"polycard"/g) ?? []).length}, "components"=${(dec.match(/"components"/g) ?? []).length}, "current_price"=${(dec.match(/"current_price"/g) ?? []).length}, "title"=${(dec.match(/"title"/g) ?? []).length}`);
+      const m2 = dec.search(/"current_price"/);
+      if (m2 >= 0) L.push(`- fragmento alrededor del primer precio: \u2026${corto(limpiar(dec.slice(Math.max(0, m2 - 900), m2 + 500)), 1500)}\u2026`);
+      const m3 = dec.search(/"polycard"/);
+      if (m3 >= 0) L.push(`- fragmento alrededor del primer "polycard": \u2026${corto(limpiar(dec.slice(Math.max(0, m3 - 100), m3 + 700)), 800)}\u2026`);
     }
     if (k === 0) L.push("(no hay scripts grandes con datos)");
     const precios = Array.from(doc.body.querySelectorAll("*")).filter((e) => e.children.length === 0 && /^\$\s?[\d.]{5,}/.test((e.textContent ?? "").trim()));

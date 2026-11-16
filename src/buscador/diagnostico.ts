@@ -1,6 +1,6 @@
 // Diagnóstico de una página de resultados: muestra cómo está armada, para poder ajustar el lector sin ver la página.
 // Se genera solo cuando la persona toca el botón y se copia; no se envía a ningún lado.
-import { extraerTodo } from "./extractores";
+import { extraerTodo, literalesGrandes } from "./extractores";
 
 /** Borra datos de sesión y de seguimiento antes de copiar cualquier trozo de script. */
 export function limpiar(t: string): string {
@@ -61,10 +61,16 @@ export function diagnosticarResultados(html: string, consulta: string, urlPedida
     if (t.length < 50000 || k >= 1) continue;
     k++;
     L.push(`- script de ${t.length} caracteres | empieza con: ${corto(limpiar(t.slice(0, 160)), 160)}`);
-    L.push(`- apariciones: polycard=${(t.match(/polycard/gi) ?? []).length}, "components"=${(t.match(/"components"/g) ?? []).length}, "current_price"=${(t.match(/current_price/g) ?? []).length}, "price"=${(t.match(/"price"/g) ?? []).length}`);
-    const m = t.search(/"components"\s*:\s*\[/);
-    const m2 = m >= 0 ? m : t.search(/"(?:title|name)"\s*:\s*"[^"]*(?:ps5|playstation)/i);
-    if (m2 >= 0) L.push(`- fragmento alrededor del primer producto: …${corto(limpiar(t.slice(Math.max(0, m2 - 300), m2 + 1500)), 1800)}…`);
+    // Muchas páginas guardan los datos como texto escapado: se desenvuelve antes de mirar.
+    const lit = literalesGrandes(t);
+    const dec = lit.length ? lit.join("\n") : t;
+    L.push(`- textos largos desenvueltos: ${lit.length} (${lit.map((x) => x.length).slice(0, 5).join(", ")} caracteres)`);
+    L.push(`- empieza con (desenvuelto): ${corto(limpiar(dec.slice(0, 200)), 200)}`);
+    L.push(`- apariciones: "polycard"=${(dec.match(/"polycard"/g) ?? []).length}, "components"=${(dec.match(/"components"/g) ?? []).length}, "current_price"=${(dec.match(/"current_price"/g) ?? []).length}, "title"=${(dec.match(/"title"/g) ?? []).length}`);
+    const m2 = dec.search(/"current_price"/);
+    if (m2 >= 0) L.push(`- fragmento alrededor del primer precio: …${corto(limpiar(dec.slice(Math.max(0, m2 - 900), m2 + 500)), 1500)}…`);
+    const m3 = dec.search(/"polycard"/);
+    if (m3 >= 0) L.push(`- fragmento alrededor del primer "polycard": …${corto(limpiar(dec.slice(Math.max(0, m3 - 100), m3 + 700)), 800)}…`);
   }
   if (k === 0) L.push("(no hay scripts grandes con datos)");
 
