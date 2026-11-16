@@ -27,7 +27,7 @@ export const FUENTES: FuenteDef[] = [
   { id: "fravega", nombre: "Frávega", origenes: ["https://www.fravega.com/*"],
     url: (q) => `https://www.fravega.com/l/?keyword=${mas(q)}`, vendedor: "tienda-grande", fuente: "tienda", estadoPorDefecto: "nuevo" },
   { id: "megatone", nombre: "Megatone", origenes: ["https://www.megatone.net/*"],
-    url: (q) => `https://www.megatone.net/search/${guiones(q)}/`, vendedor: "tienda-grande", fuente: "tienda", estadoPorDefecto: "nuevo" },
+    url: (q) => `https://www.megatone.net/resultados-busqueda/?q=${mas(q)}`, vendedor: "tienda-grande", fuente: "tienda", estadoPorDefecto: "nuevo" },
   { id: "hardgamers", nombre: "HardGamers (secundaria)", origenes: ["https://www.hardgamers.com.ar/*"],
     url: (q) => `https://www.hardgamers.com.ar/search?q=${mas(q)}`, vendedor: "tienda-grande", fuente: "otra", estadoPorDefecto: "nuevo", secundaria: true },
 ];
@@ -49,6 +49,8 @@ export interface Medicion {
   url: string;
   extraccion?: ResultadoExtraccion;
   items: ItemCrudo[];
+  /** true si la consulta directa falló y se reintentó en una pestaña en segundo plano. */
+  reintentoEnPestana?: boolean;
   /** URL final tras redirecciones (modo pestaña). */
   urlFinal?: string;
   /** HTML recibido: solo en memoria, para el diagnóstico (no se guarda en la caché). */
@@ -86,7 +88,20 @@ async function htmlPorPestana(url: string): Promise<{ html: string; status: numb
   }
 }
 
+/** Consulta una fuente. Si en modo directo no se pudo leer nada, reintenta UNA vez en una pestaña en segundo plano (plan B). */
 export async function consultarFuente(f: FuenteDef, consulta: string, modo: Modo): Promise<Medicion> {
+  const primero = await consultarUnaVez(f, consulta, modo);
+  if (primero.ok || modo !== "fetch" || typeof chrome === "undefined" || !chrome.tabs?.create) return primero;
+  const reintento = await consultarUnaVez(f, consulta, "pestana");
+  return {
+    ...reintento,
+    ms: primero.ms + reintento.ms,
+    motivo: reintento.ok ? undefined : `${reintento.motivo ?? "sin productos"} (directo: ${primero.motivo ?? "sin productos"})`,
+    reintentoEnPestana: true,
+  };
+}
+
+async function consultarUnaVez(f: FuenteDef, consulta: string, modo: Modo): Promise<Medicion> {
   const url = f.url(consulta);
   const t0 = performance.now();
   try {

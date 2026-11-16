@@ -461,7 +461,7 @@
       id: "megatone",
       nombre: "Megatone",
       origenes: ["https://www.megatone.net/*"],
-      url: (q) => `https://www.megatone.net/search/${guiones(q)}/`,
+      url: (q) => `https://www.megatone.net/resultados-busqueda/?q=${mas(q)}`,
       vendedor: "tienda-grande",
       fuente: "tienda",
       estadoPorDefecto: "nuevo"
@@ -516,6 +516,17 @@
     }
   }
   async function consultarFuente(f, consulta, modo) {
+    const primero = await consultarUnaVez(f, consulta, modo);
+    if (primero.ok || modo !== "fetch" || typeof chrome === "undefined" || !chrome.tabs?.create) return primero;
+    const reintento = await consultarUnaVez(f, consulta, "pestana");
+    return {
+      ...reintento,
+      ms: primero.ms + reintento.ms,
+      motivo: reintento.ok ? void 0 : `${reintento.motivo ?? "sin productos"} (directo: ${primero.motivo ?? "sin productos"})`,
+      reintentoEnPestana: true
+    };
+  }
+  async function consultarUnaVez(f, consulta, modo) {
     const url = f.url(consulta);
     const t0 = performance.now();
     try {
@@ -852,7 +863,7 @@
     ${mediciones.map((m) => `${esc(m.fuente.nombre)}: <span class="${m.ok ? "ok" : "mal"}">${m.ok ? m.items.length + " productos" : "fall\xF3"}</span> en ${(m.ms / 1e3).toFixed(1)} s`).join(" \xB7 ")}`;
     $("fuentes-detalle").innerHTML = mediciones.map((m) => `
     <div class="fuente"><b>${esc(m.fuente.nombre)}</b> \u2014 <span class="${m.ok ? "ok" : "mal"}">${m.ok ? "ley\xF3 " + m.items.length + " productos" : "no se pudo leer"}</span>
-      <div class="chico">${esc(m.url)}<br>${m.status !== void 0 ? "HTTP " + m.status + " \xB7 " : ""}${m.bytes !== void 0 ? (m.bytes / 1024).toFixed(0) + " KB \xB7 " : ""}${(m.ms / 1e3).toFixed(1)} s${m.extraccion?.capa ? " \xB7 capa usada: " + esc(m.extraccion.capa) : ""}${m.urlFinal && m.urlFinal !== m.url ? "<br>URL final: " + esc(m.urlFinal) : ""}${m.motivo ? `<br><span class="mal">Motivo: ${esc(m.motivo)}</span>` : ""}
+      <div class="chico">${esc(m.url)}<br>${m.status !== void 0 ? "HTTP " + m.status + " \xB7 " : ""}${m.bytes !== void 0 ? (m.bytes / 1024).toFixed(0) + " KB \xB7 " : ""}${(m.ms / 1e3).toFixed(1)} s${m.extraccion?.capa ? " \xB7 capa usada: " + esc(m.extraccion.capa) : ""}${m.reintentoEnPestana ? "<br><b>Se reintent\xF3 en una pesta\xF1a en segundo plano</b> (la consulta directa no trajo productos)" : ""}${m.urlFinal && m.urlFinal !== m.url ? "<br>URL final: " + esc(m.urlFinal) : ""}${m.motivo ? `<br><span class="mal">Motivo: ${esc(m.motivo)}</span>` : ""}
       ${m.extraccion ? "<br>Productos por capa: " + esc(JSON.stringify(m.extraccion.probadas)) : ""}</div>
       ${m.html ? `<button type="button" class="diag" data-f="${m.fuente.id}">Copiar diagn\xF3stico de esta fuente</button> <span class="chico" id="dm-${m.fuente.id}"></span>` : ""}
       ${m.items.length ? `<details><summary>Ver los primeros productos</summary><table>${m.items.slice(0, 8).map((i) => `<tr><td>${esc(i.titulo.slice(0, 80))}</td><td>${i.moneda === "USD" ? "USD " + i.precio : formatoPesos(i.precio)}</td></tr>`).join("")}</table></details>` : ""}
