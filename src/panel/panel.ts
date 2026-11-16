@@ -2,6 +2,17 @@ import { CASOS, DOLAR_EJEMPLO, TITULO_EJEMPLO, publicacionesDeEjemplo, type Caso
 import { formatoPesos } from "../calculo/calculo";
 import { calcular, type Resultado, type TipoVendedor } from "../calculo/filtro";
 import { identificar } from "../identificador/consolas";
+import { consejoDeEvento, consejosDePrecio, type Evento } from "../consejos/calendario";
+
+// EVENTO DE EJEMPLO (inventado) para poder ver cómo se muestra el consejo. No es una fecha real.
+const EVENTOS_DE_EJEMPLO: Evento[] = [{ nombre: "un evento de EJEMPLO", desde: "2026-12-01", hasta: "2026-12-03", fuente: "ejemplo inventado" }];
+let hoy = "2026-11-16";
+import { almacenChrome, crearCache } from "../cache/cache";
+import { esViejo, obtenerDolar, type Cotizacion } from "../dolar/dolar";
+
+const cache = crearCache(almacenChrome);
+let dolar: Cotizacion | null = null;
+const cotizacionUsada = () => dolar?.venta ?? DOLAR_EJEMPLO;
 
 const ETIQUETA_SEMAFORO = { barato: "Barato", justo: "Precio justo", amarillo: "Algo caro", caro: "Caro" } as const;
 const ETIQUETA_CONFIANZA = { "muy-confiable": "Muy confiable", orientativo: "Orientativo", "pocos-datos": "Pocos datos" } as const;
@@ -47,14 +58,15 @@ function dibujar(): void {
   const visto = manual ?? { valor: caso.precioVisto, moneda: "ARS" as const };
   const r = calcular(publicacionesDeEjemplo(caso, visto), {
     objetivo: identificar(TITULO_EJEMPLO),
-    hoy: "2026-11-16",
-    cotizacionDolar: DOLAR_EJEMPLO,
+    hoy,
+    cotizacionDolar: cotizacionUsada(),
     estadoBuscado,
   });
   const textoVisto = manual
     ? `${manual.moneda === "USD" ? "USD " + manual.valor.toLocaleString("es-AR") + " ≈ " : ""}${formatoPesos(r.precioVisto ?? manual.valor)} (escrito a mano)`
     : formatoPesos(caso.precioVisto);
   const n = r.cantidad;
+  const consejos = [consejoDeEvento(hoy, EVENTOS_DE_EJEMPLO), ...consejosDePrecio(r, formatoPesos)].filter((c): c is string => !!c);
 
   let bloqueNumero: string;
   let bloqueSemaforo: string;
@@ -76,8 +88,8 @@ function dibujar(): void {
     <p class="detalle">Basado en ${n} ${n === 1 ? "precio" : "precios"}</p>
     <span class="confianza">${ETIQUETA_CONFIANZA[r.confianza]}</span>
     ${r.bajoPorFaltaDeGrado ? `<p class="aviso-chico">Bajó la confianza: más de la mitad de los usados no dice en qué estado está.</p>` : ""}
-    ${manual?.moneda === "USD" ? `<p class="aviso-chico">Convertido con un dólar de EJEMPLO ($ ${DOLAR_EJEMPLO.toLocaleString("es-AR")}). El dólar oficial real se conecta en el Hito 8.</p>` : ""}
-    <div class="consejo">${caso.consejo}</div>
+    ${manual?.moneda === "USD" ? (dolar ? `<p class="aviso-chico">Convertido con el dólar oficial (venta) de $ ${dolar.venta.toLocaleString("es-AR")}.</p>` : `<p class="aviso-chico">No pude obtener el dólar oficial. Convertido con un dólar de EJEMPLO ($ ${DOLAR_EJEMPLO.toLocaleString("es-AR")}).</p>`) : ""}
+    <div class="consejo">${consejos.length ? consejos.map(esc).join("<br>") : "Sin consejos por ahora."}</div>
     ${detalle(r)}
   `;
 }
@@ -104,6 +116,24 @@ document.getElementById("manual-borrar")!.addEventListener("click", () => {
   dibujar();
 });
 dibujar();
+
+function notaDolar(): void {
+  const el = document.getElementById("manual-dolar-nota")!;
+  if (!dolar) { el.textContent = "No pude obtener el dólar oficial (se usa uno de EJEMPLO)."; return; }
+  const f = dolar.fecha ? new Date(dolar.fecha) : null;
+  el.textContent = `Dólar oficial (venta): $ ${dolar.venta.toLocaleString("es-AR")} · ${dolar.fuente}` +
+    (f ? ` · actualizado ${f.toLocaleDateString("es-AR")}` : "") + (dolar.deCache ? " · desde caché" : "") +
+    (esViejo(dolar.fecha, new Date()) ? " · ⚠ dato viejo" : "");
+}
+void obtenerDolar({ fetch: (...a) => fetch(...a), cache }).then((c) => { dolar = c; notaDolar(); dibujar(); });
+(document.getElementById("fecha-prueba") as HTMLInputElement).addEventListener("change", (e) => {
+  hoy = (e.target as HTMLInputElement).value || "2026-11-16";
+  dibujar();
+});
+document.getElementById("borrar-cache")!.addEventListener("click", async () => {
+  const n = await cache.borrarTodo();
+  document.getElementById("cache-msg")!.textContent = `Se borraron ${n} elemento(s).`;
+});
 
 document.getElementById("abrir-flyers")!.addEventListener("click", () => {
   void chrome.tabs.create({ url: chrome.runtime.getURL("flyers.html") });

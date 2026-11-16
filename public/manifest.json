@@ -19,5 +19,12 @@
     "16": "iconos/icono-16.png",
     "48": "iconos/icono-48.png",
     "128": "iconos/icono-128.png"
-  }
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://dolarapi.com/*",
+    "https://api.bluelytics.com.ar/*"
+  ]
 }

@@ -57,3 +57,18 @@ Detalle y fuentes en `docs/terminos-de-uso.md`, sección "Precedentes".
 - **Confianza de usados:** si más de la mitad de los precios usados no tiene grado, la confianza baja un nivel (muy confiable → orientativo; orientativo → pocos datos, y en ese caso no se muestra número).
 - Todavía **no se probó con publicaciones reales**: los datos del panel son de ejemplo.
 - Carga manual del precio: cuando es en dólares se convierte con un dólar de EJEMPLO ($1.000) hasta que se conecte el dólar oficial real (Hito 8).
+
+## Hitos 8 y 9 (parciales) — hecho por Claude, a revisar
+
+**Dólar (Hito 8):**
+- Fuente principal: `dolarapi.com` (dólar "oficial", valor de **venta**). Respaldo: `api.bluelytics.com.ar`. Gratuitas y sin clave. El 16/11/2026 daban $1.570 y $1.572.
+- **No confirmado:** ninguna de las dos dice de qué banco sale el "oficial", así que **no se puede afirmar que sea el del Banco Nación** (el supuesto vigente). Tampoco leí sus "Aviso Legal / Uso de los datos". **Decisión pendiente del dueño**: aceptar esta fuente, o elegir otra (por ejemplo la del BCRA).
+- Si las dos fallan, **no se inventa** una cotización: el panel lo avisa. Se ignoran valores absurdos (<10 o >100.000).
+- Caché del dólar: 1 hora (supuesto). Botón "Borrar caché" en el panel.
+- Permisos nuevos de la extensión: `storage` (caché) y acceso a `dolarapi.com` y `api.bluelytics.com.ar`. Nada más.
+- **Falta** (necesita el Hito 5): la caché de resultados de búsqueda (24 h) ya está lista como mecanismo, pero todavía no hay búsquedas que guardar.
+
+**Consejos (Hito 9):**
+- Regla aplicada: el consejo es **solo informativo** ("Faltan X días para…"), **nunca dice "esperá"**. Los precios en efectivo se mencionan como consejo y no tocan el número.
+- El calendario real está **vacío a propósito**: no se cargan fechas sin fuente oficial. Lo que encontré el 16/11/2026: CyberMonday 2026 reportado del 2 al 4 de noviembre (ya pasó; notas de prensa, no verifiqué cybermonday.com.ar); Black Friday 27/11 solo en un blog (no oficial); Hot Sale: no encontré fecha. **Pendiente del dueño:** confirmar fechas oficiales para cargarlas.
+- El panel muestra un evento **de EJEMPLO inventado** (marcado) y una "Fecha de prueba" para ver cómo cambia el consejo.
