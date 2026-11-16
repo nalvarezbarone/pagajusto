@@ -69,6 +69,11 @@ export function diagnosticarResultados(html: string, consulta: string, urlPedida
     L.push(`- apariciones: "polycard"=${(dec.match(/"polycard"/g) ?? []).length}, "components"=${(dec.match(/"components"/g) ?? []).length}, "current_price"=${(dec.match(/"current_price"/g) ?? []).length}, "title"=${(dec.match(/"title"/g) ?? []).length}`);
     const m2 = dec.search(/"current_price"/);
     if (m2 >= 0) L.push(`- fragmento alrededor del primer precio: …${corto(limpiar(dec.slice(Math.max(0, m2 - 900), m2 + 500)), 1500)}…`);
+    // "Otra opción de compra": ¿está en los datos? ¿con qué forma? (para verificar que el lector la lee)
+    const otras = Array.from(dec.matchAll(/otra[s]? opci[oó]n(?:es)? de compra|m[aá]s opciones de compra|mejor precio/gi)).length;
+    L.push(`- apariciones de "otra opción de compra" / "más opciones de compra" / "mejor precio": ${otras}`);
+    const mo = dec.search(/otra[s]? opci[oó]n(?:es)? de compra|m[aá]s opciones de compra/i);
+    if (mo >= 0) L.push(`- fragmento alrededor de la primera: …${corto(limpiar(dec.slice(Math.max(0, mo - 700), mo + 700)), 1400)}…`);
     const usados = Array.from(dec.matchAll(/usado|reacondicionad/gi)).length;
     L.push(`- apariciones de "usado"/"reacondicionado": ${usados}`);
     const mu = dec.search(/usado|reacondicionad/i);
@@ -78,6 +83,8 @@ export function diagnosticarResultados(html: string, consulta: string, urlPedida
   }
   if (k === 0) L.push("(no hay scripts grandes con datos)");
 
+  const enPagina = (doc.body.textContent ?? "").match(/otra[s]? opci[oó]n(?:es)? de compra|m[aá]s opciones de compra/gi)?.length ?? 0;
+  L.push(`## "Otra opción de compra" escrita en la página visible: ${enPagina} veces`);
   L.push("## Traza del lector genérico");
   trazaGenerico(doc).forEach((x) => L.push("- " + x));
   const precios = Array.from(doc.body.querySelectorAll("*")).filter((e) => e.children.length === 0 && /^\$\s?[\d.]{5,}/.test((e.textContent ?? "").trim()));
