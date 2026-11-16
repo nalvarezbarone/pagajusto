@@ -713,5 +713,5 @@
   document.getElementById("abrir-fuentes").addEventListener("click", () => {
     void chrome.tabs.create({ url: chrome.runtime.getURL("fuentes.html") });
   });
-  document.getElementById("version").textContent = "2026-11-16 18:38 UTC \xB7 8a956a2";
+  document.getElementById("version").textContent = "2026-11-16 18:39 UTC \xB7 8c2b261";
 })();
