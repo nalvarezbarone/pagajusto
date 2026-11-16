@@ -102,9 +102,9 @@ function armarResumen(titulo: string, estado: string, total: number, desdeCache:
   L.push(`## PRECIOS USADOS (${r.usadas.length})`);
   r.usadas.forEach((u) => L.push(`- ${formatoPesos(u.precioPesos)} | ${u.publicacion.fuente} | ${u.publicacion.titulo.slice(0, 80)}`));
   const porMotivo = new Map<string, string[]>();
-  r.descartadas.forEach((d) => porMotivo.set(d.motivo, [...(porMotivo.get(d.motivo) ?? []), `${formatoPesos(d.publicacion.precio)} ${d.publicacion.titulo.slice(0, 60)}`]));
+  r.descartadas.forEach((d) => porMotivo.set(d.motivo, [...(porMotivo.get(d.motivo) ?? []), `${formatoPesos(d.publicacion.precio)} ${d.publicacion.titulo.slice(0, 110)}${d.detalle ? " [" + d.detalle + "]" : ""}`]));
   L.push(`## DESCARTADOS (${r.descartadas.length})`);
-  [...porMotivo].sort((a, b) => b[1].length - a[1].length).forEach(([mo, ej]) => L.push(`- ${ej.length}× ${mo}. Ej: ${ej.slice(0, 3).join(" || ")}`));
+  [...porMotivo].sort((a, b) => b[1].length - a[1].length).forEach(([mo, ej]) => L.push(`- ${ej.length}× ${mo}. Ej: ${ej.slice(0, 4).join(" || ")}`));
   return L.join("\n");
 }
 $("copiar-resumen").addEventListener("click", async () => {

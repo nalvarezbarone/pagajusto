@@ -34,6 +34,8 @@ export interface Publicacion {
 export interface Descartada {
   publicacion: Publicacion;
   motivo: string;
+  /** Qué palabra o qué detalle provocó el descarte (para depurar el filtro). */
+  detalle?: string;
 }
 
 export interface Resultado {
@@ -90,12 +92,12 @@ export function calcular(publicaciones: Publicacion[], op: Opciones): Resultado 
     }
     if (p.esLaVista && !sinCotizacion) precioVisto = precioPesos;
 
-    const descartar = (motivo: string) => descartadas.push({ publicacion: p, motivo });
+    const descartar = (motivo: string, detalle?: string) => descartadas.push({ publicacion: p, motivo, detalle });
 
     // La que la persona está mirando siempre cuenta, salvo que no se pueda convertir a pesos.
     if (!p.esLaVista) {
       const mismo = mismoProducto(op.objetivo, identificar(p.titulo));
-      if (!mismo.igual) { descartar(mismo.motivo ?? "otro producto"); continue; }
+      if (!mismo.igual) { descartar(mismo.motivo ?? "otro producto", mismo.detalle); continue; }
       avisos.push(...(mismo.supuestos ?? []));
       const estado = p.estado ?? identificar(p.titulo).estado;
       if (!estado) { descartar("no dice si es nuevo o usado"); continue; }

@@ -25,6 +25,8 @@ export interface Ficha {
   gradoUsado: GradoUsado | null;
   /** Cantidad de joysticks que incluye el pack (1 si no dice nada). Un pack con 2 cuesta más: no se compara con uno de 1. */
   joysticks: number;
+  /** Para depurar: qué palabra provocó la exclusión, o qué palabras sobraron en un paquete "no reconocido". */
+  detalle: string | null;
 }
 
 const sinAcentos = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -75,13 +77,14 @@ export function identificar(tituloOriginal: string): Ficha {
     estado: null,
     gradoUsado: null,
     joysticks: 1,
+    detalle: null,
   };
 
   // 1) Familia (se anota DÓNDE aparece en el título: un nombre de consola al final suele ser un juego o accesorio "para" esa consola)
   const PATRONES_FAMILIA: Array<[RegExp, Familia]> = [
     [/\bswitch\s?2\b/, "switch2"],
     [/\b(?:nintendo )?switch\b/, "switch"],
-    [/\b(?:ps5|ps 5|playstation ?5|play ?station ?5)\b/, "ps5"],
+    [/\b(?:ps5|ps 5|playstation ?5|play ?station ?5|play ?5)\b/, "ps5"],
     [/\bxbox\b.*\bseries\b|\bxbox series\b|\bseries [xs]\b/, "xbox-series"],
   ];
   let posFamilia = -1;
@@ -102,6 +105,7 @@ export function identificar(tituloOriginal: string): Ficha {
         if (/(\+|\bcon\b|\bincluye\b|\by\b)\s*((\d+|un|uno|dos|tres|cuatro)\s*)?$/.test(t.slice(0, m.index))) continue;
       }
       ficha.excluidoPor = motivo;
+      ficha.detalle = `"${m[0].trim()}"`;
       return ficha;
     }
   }
@@ -116,6 +120,7 @@ export function identificar(tituloOriginal: string): Ficha {
     const sobrantes = t.slice(0, posFamilia).replace(/consolas? de (?:video)?juegos/g, "consola").split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
     if (sobrantes.length > 0) {
       ficha.excluidoPor = "videojuego o accesorio (el título empieza con otro nombre antes de la consola)";
+      ficha.detalle = `antes de la consola: "${sobrantes.join(" ")}"`;
       return ficha;
     }
   }
@@ -185,7 +190,7 @@ export function identificar(tituloOriginal: string): Ficha {
       .replace(/[^a-z0-9]+/g, " ")
       .replace(/\b\d{1,2}\b/g, " ") // números sueltos ("bundle 2")
       .trim();
-    if (cola.length >= 3) ficha.paqueteNoReconocido = true;
+    if (cola.length >= 3) { ficha.paqueteNoReconocido = true; ficha.detalle = `sobran: "${cola}"`; }
   }
   if (!ficha.paqueteNoReconocido && ficha.paquete.length === 0 && PISTAS_PAQUETE.test(t) && /\bjuegos?\b|\bcombo\b|\bbundle\b|\bpack\b/.test(t)) {
     ficha.paqueteNoReconocido = true;
@@ -199,9 +204,9 @@ export function identificar(tituloOriginal: string): Ficha {
  * Si la otra publicación NO dice el modelo (ej. "Consola PS5 + juegos" sin la palabra "Slim"), se la acepta pero queda anotado como supuesto:
  * muchos vendedores lo omiten y, si se descartaran todos, casi nunca habría suficientes precios. Decisión a confirmar con el dueño.
  */
-export function mismoProducto(objetivo: Ficha, otra: Ficha): { igual: boolean; motivo?: string; supuestos?: string[] } {
+export function mismoProducto(objetivo: Ficha, otra: Ficha): { igual: boolean; motivo?: string; supuestos?: string[]; detalle?: string } {
   const supuestos: string[] = [];
-  if (!otra.esConsola) return { igual: false, motivo: otra.excluidoPor ?? "no es una consola" };
+  if (!otra.esConsola) return { igual: false, motivo: otra.excluidoPor ?? "no es una consola", detalle: otra.detalle ?? undefined };
   if (objetivo.familia !== otra.familia) return { igual: false, motivo: "otra familia de consola" };
   if (objetivo.modelo && otra.modelo && otra.modelo !== objetivo.modelo) return { igual: false, motivo: "otro modelo" };
   if (objetivo.modelo && !otra.modelo) supuestos.push("no dice el modelo (se supone " + objetivo.modelo + ")");
@@ -209,7 +214,7 @@ export function mismoProducto(objetivo: Ficha, otra: Ficha): { igual: boolean; m
   if (objetivo.edicion && !otra.edicion) return { igual: false, motivo: "no dice si es digital o con disco" };
   if (objetivo.capacidad && otra.capacidad && objetivo.capacidad !== otra.capacidad) return { igual: false, motivo: "otra capacidad" };
   if (objetivo.joysticks !== otra.joysticks) return { igual: false, motivo: "otra cantidad de joysticks" };
-  if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido" };
+  if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido", detalle: otra.detalle ?? undefined };
   const a = objetivo.paquete.join("|");
   const b = otra.paquete.join("|");
   if (a !== b) return { igual: false, motivo: "otro paquete de juegos" };

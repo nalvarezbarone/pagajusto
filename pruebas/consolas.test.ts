@@ -225,3 +225,17 @@ describe("RESUMEN REAL, 2ª vuelta (16/11/2026)", () => {
     expect(mismoProducto(objetivo, identificar("Consola PlayStation 5 Pro Digital de 2 TB Blanca (CFI-7020)")).motivo).toBe("otro modelo");
   });
 });
+
+describe("detalle: dice POR QUÉ se descartó (para depurar)", () => {
+  it("accesorio: la palabra que lo delató", () => expect(identificar("Ventilador Enfriador Para Ps5 Slim").detalle).toContain("ventilador"));
+  it("paquete no reconocido: las palabras que sobraron", () => {
+    const f = identificar("Consola Ps5 Slim + Astro Bot + Cosa Rara");
+    expect(f.paqueteNoReconocido).toBe(true);
+    expect(f.detalle).toContain("cosa rara");
+  });
+  it("'Play 5' es una PS5", () => {
+    const f = identificar("Play 5 Sony Slim Digital 825 Gb Con 2 Juegos De Regalo");
+    expect(f.esConsola).toBe(true);
+    expect(f.familia).toBe("ps5");
+  });
+});
