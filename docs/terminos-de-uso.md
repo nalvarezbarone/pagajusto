@@ -84,3 +84,33 @@ Resultado a completar por el dueño: _____________________
 - [ ] Respuesta a la pregunta clave.
 - [ ] Lista final de sitios habilitados (verde / dudoso / prohibido).
 - [ ] Búsqueda de marca y dominio.
+
+## Precedentes: extensiones que ya funcionan
+
+> **Cambio de regla (16/11/2026, decidido por el dueño):** los hitos 4 en adelante **ya no esperan al abogado**; se programan siguiendo los patrones de estos precedentes. La consulta con un abogado pasa a ser un paso **recomendado antes de publicar en las tiendas (Hito 11)**. **Seguir a los precedentes reduce el riesgo pero NO es una garantía legal**: que otra extensión opere sin problemas no significa que los sitios no puedan reclamarnos a nosotros.
+
+Fuente de todo lo de abajo: resultados de búsqueda web del 16/11/2026, sin abrir el código ni el manifest de cada extensión. Lo que no pude comprobar está como "no verificado". Varias fuentes son notas de terceros, y se indican como tales.
+
+| Extensión | Cómo opera (según lo verificado) | Permisos | Política de privacidad | Afiliados | Tienda | Fuente |
+|---|---|---|---|---|---|---|
+| **Keepa** (Amazon) | Dibuja gráficos de historial sobre la página de producto de Amazon, con datos de **su propia base** (keepa.com). No consulta otros sitios desde el navegador (por lo verificado) | Listing: acceso a keepa.com y a dominios de Amazon. Versiones viejas citan `webRequest`/`storage`; nuevas, `declarativeNetRequestWithHostAccess` y `cookies` | Link a keepa.com/#!disclaimer. Un investigador (2021) dijo que cubría solo el sitio web, no la extensión; **no verificado si sigue así** | El listing dice que clics a eBay pasan por programa de afiliados | Chrome Web Store | [Listing](https://chromewebstore.google.com/detail/neebplgakaahbhdphmkckjjcegoiijjo), [crítica de Palant, 2021](https://palant.de/2021/08/02/data-exfiltration-in-keepa-price-tracker/) |
+| **The Camelizer** (CamelCamelCamel) | Muestra historial de la página de Amazon que se está mirando. **Envía a su servidor la URL de esa página**; no procesa nada en dominios que no sean Amazon ni en páginas sensibles (según su política) | Listing no verificado; terceros indican acceso a dominios de Amazon y `storage` | Sí: dice que no tiene publicidad, analíticas de terceros ni links de afiliado | Dice que **no** tiene links de afiliado | Chrome Web Store (3CG CAMEL LLC); la política nombra a Cosmic Shovel, Inc. | [Política](https://www.camelcamelcamel.com/camelizer/first_run), [Listing](https://chromewebstore.google.com/detail/the-camelizer/ghnomdcacenbmilgjigehppbamfndblo) |
+| **Honey** (PayPal) | Prueba cupones en sitios de compra soportados. **Precedente a evitar:** fue cuestionado por reemplazar cookies de afiliados; en marzo de 2025 Google endureció su política de afiliados | Según fallos judiciales y notas de terceros: cookies, `webRequest`, scripting, storage, alarms. **No verificado en el manifest actual** | Sí (joinhoney.com/privacy); críticos dicen que permite recolectar datos sin consentimiento significativo (afirmación de un solo medio) | Sí; polémica, ver arriba | Chrome Web Store (no verifiqué el listing actual) | [9to5Google, 2025](https://9to5google.com/2025/03/11/google-chrome-affiliate-extension-policy-honey/), [Política](https://www.joinhoney.com/data-and-privacy/) |
+| **Capital One Shopping** | Monitorea productos que se miran y compran en tiendas para mostrar ahorros y precios que ven otros usuarios | Una nota de terceros de baja calidad dice "leer y cambiar datos en todos los sitios"; **no verificado** | Sí (capitaloneshopping.com/our-terms/privacy-policy); copias contradictorias sobre con quién comparte datos | Sí: el listing dice que comerciantes pagan comisiones y se comparten como Rewards | Chrome Web Store | [Ayuda](https://help.wikibuy.com/hc/en-us/articles/360027943151-Data-collection-privacy-and-permissions), [Listing](https://chromewebstore.google.com/detail/capital-one-shopping-save/nenlahapcbofgnanklpelkaejcehkggg) |
+| **MejoresCompras** (AR) | Tiene historial propio de Mercado Libre Argentina y una extensión de Chrome que lo muestra sobre la página de producto (por su propio sitio) | no verificado | no verificado | no verificado | Chrome Web Store (según una nota; no abrí el listing) | [Sitio](https://mejorescompras.com.ar/historial-de-precios) |
+| **Historial de Precios** (AR) | Aparece un listing en Chrome Web Store; funcionamiento no verificado | no verificado | no verificado | no verificado | Chrome Web Store | [Listing](https://chrome.google.com/webstore/detail/historial-de-precios/detail/historial-de-precios/fdeopiliemdomncemeibjpmccgmnkfig) |
+| **MeliTracker, MercadoInfla** (AR) | Extensiones de historial de precios de Mercado Libre, según una nota de terceros (Priceva); una fuente dice que MeliTrack está enfocado en México | no verificado | no verificado | no verificado | no verificado | [Priceva](https://priceva.com/es/blog/mejores-herramientas-historial-precios-mercado-libre) |
+| **Barátometro, Lowpi** | No aparecieron en las búsquedas | no verificado | no verificado | no verificado | no verificado | — |
+
+### Lo que los precedentes **sí** respaldan
+- Leer **la página que la persona tiene abierta** (Keepa, Camelizer, Honey, Capital One Shopping).
+- Funcionar solo en dominios acotados y publicar política de privacidad.
+- Avisar de los afiliados (Camelizer dice que no tiene; Capital One Shopping y Keepa lo declaran).
+
+### Lo que los precedentes **NO** respaldan (diferencia clave para el abogado)
+Ninguno de los precedentes verificados **consulta en vivo, desde el navegador de la persona, a varias tiendas y a Mercado Libre** para armar un precio: Keepa y Camelizer usan **su propia base de datos** en su servidor. El corazón de Precio Justo (Hito 5) es distinto. Por eso ese paso sigue siendo el de mayor riesgo y el que más conviene consultar con un abogado.
+
+### Riesgo abierto
+- Meta prohíbe por escrito el acceso automatizado (ver arriba): no hay precedente verificado que contradiga eso para Instagram y Marketplace.
+- Mercado Libre, Megatone, Cetrogar, Musimundo, MejoresCompras y Lowpi: términos sin leer.
+- Revisión de un abogado **antes de publicar en las tiendas (Hito 11)**.

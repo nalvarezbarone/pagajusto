@@ -11,7 +11,8 @@ Base: `docs/documento-base.pdf` y `docs/plan-mvp.md` (plan aprobado el 16/11/202
 - Usados: opción "nuevo" / "usado"; el número usa solo precios de ese estado.
 - Flyers de Instagram: entran al MVP solo si la prueba con flyers reales sale bien y no es compleja.
 - Todo corre en el navegador si es factible.
-- Términos de uso: pocas consultas por clic, solo a pedido; revisión legal antes de programar la lectura de páginas.
+- Términos de uso: pocas consultas por clic, solo a pedido.
+- **Cambio de regla (16/11/2026, el dueño lo decidió):** la revisión del abogado **ya no frena** la programación de los hitos 4 en adelante. Se avanza siguiendo los patrones de extensiones existentes (abajo). La consulta con un abogado es un paso **recomendado antes de publicar en las tiendas (Hito 11)**. Esto reduce el riesgo pero **no es una garantía legal**. Queda como riesgo abierto: Instagram y Marketplace (los términos de Meta prohíben acceso automatizado) y la consulta en vivo a varias tiendas y Mercado Libre, que ningún precedente verificado hace.
 - Fuera del MVP: cuentas, pagos, alertas, app de celular, aportes de usuarios.
 
 ## Abiertas (supuesto vigente mientras no se decidan)
@@ -23,4 +24,17 @@ Base: `docs/documento-base.pdf` y `docs/plan-mvp.md` (plan aprobado el 16/11/202
 | Precio de lista vs. transferencia | Transferencia si está disponible para cualquiera; si no, lista. Se registra cuál se usó |
 | Umbrales de confianza | 8+ muy confiable, 3 a 7 orientativo, menos de 3 pocos datos; usados bajan un nivel si más de la mitad no tiene grado |
 | Marca y dominio | Nombre "Precio Justo"; búsqueda en NIC Argentina e INPI en Hito 0, resuelto antes de publicar |
-| Abogado | Hitos 1 a 3 avanzan; del 4 en adelante esperan su respuesta |
+| Abogado | Ya no frena el desarrollo; recomendado antes de publicar (Hito 11) |
+
+## Patrones de lectura adoptados (y de qué precedente vienen)
+
+Detalle y fuentes en `docs/terminos-de-uso.md`, sección "Precedentes".
+
+| Patrón | Precedente |
+|---|---|
+| Leer la página que la persona tiene abierta, solo cuando aprieta el botón (no corre solo en todas las páginas) | Keepa, The Camelizer |
+| Permisos mínimos: `activeTab` y acceso solo a los dominios que se necesitan, nada "por las dudas" | Política de Chrome Web Store ("narrowest permissions"); Keepa lo declara en su listing |
+| Pocas consultas por clic y solo a pedido de la persona | Regla propia del dueño (ningún precedente verificado consulta otros sitios en vivo) |
+| Política de privacidad publicada, que cubra la extensión y diga qué datos salen del navegador | Camelizer (la publica y dice qué envía); Keepa como contraejemplo (crítica 2021) |
+| Aviso claro de afiliados, descripción en la ficha de la tienda, y nunca reemplazar cookies de afiliado sin acción de la persona; el cálculo del precio queda separado de las comisiones | Capital One Shopping y Keepa (lo declaran); Honey como **ejemplo a evitar** |
+| No mandar nada a servidores propios en el MVP: todo en el navegador | Decisión del dueño; Camelizer envía la URL a su servidor, nosotros no |
