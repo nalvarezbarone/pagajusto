@@ -20,17 +20,19 @@ describe("plan B automático: ventana chica visible", () => {
   const stubChrome = (html: string) => {
     const resultados: unknown[] = [{ result: { estado: "complete", precios: 10 } }, { result: { html, url: "https://www.megatone.net/resultados-busqueda/?q=ps5&p=1" } }];
     const remove = vi.fn(async () => undefined);
-    vi.stubGlobal("chrome", { windows: { create: vi.fn(async () => ({ id: 3, tabs: [{ id: 7 }] })), remove }, scripting: { executeScript: async () => [resultados.shift()] } });
-    return remove;
+    const actualizar = vi.fn(async () => undefined);
+    vi.stubGlobal("chrome", { windows: { getCurrent: async () => ({ id: 1 }), create: vi.fn(async () => ({ id: 3, tabs: [{ id: 7 }] })), remove, update: actualizar }, scripting: { executeScript: async () => [resultados.shift()] } });
+    return { remove, actualizar };
   };
   it("si el directo no trae productos, reintenta en ventana, lo informa y la cierra", async () => {
     vi.stubGlobal("fetch", async () => respuesta("<html><body>cargando…</body></html>"));
-    const remove = stubChrome(tabla(3));
+    const { remove, actualizar } = stubChrome(tabla(3));
     const m = await consultarFuente(megatone, "ps5", "fetch");
     expect(m.ok).toBe(true);
     expect(m.reintentoEnPestana).toBe(true);
     expect(m.items).toHaveLength(3);
     expect(remove).toHaveBeenCalledWith(3);
+    expect(actualizar).toHaveBeenCalledWith(1, { focused: true }); // te devuelve a tu ventana
   });
   it("si el directo ya funciona, no abre ventanas", async () => {
     vi.stubGlobal("fetch", async () => respuesta(tabla(3)));

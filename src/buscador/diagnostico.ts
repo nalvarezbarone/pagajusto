@@ -20,7 +20,7 @@ function cadena(el: Element | null, n = 7): string {
 export function diagnosticarResultados(html: string, consulta: string, urlPedida: string, urlFinal?: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const L: string[] = [];
-  L.push(`# DIAGNÓSTICO DE FUENTE`);
+  L.push(`# DIAGNÓSTICO DE FUENTE (versión ${typeof __VERSION__ !== "undefined" ? __VERSION__ : "pruebas"})`);
   L.push(`pedida: ${urlPedida}`);
   if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
   L.push(`tamaño: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);

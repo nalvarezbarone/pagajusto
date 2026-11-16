@@ -1,6 +1,11 @@
 // Arma la carpeta "dist/", que es la que se carga en Chrome o Edge.
 import { build } from "esbuild";
 import { cpSync, mkdirSync, rmSync, copyFileSync } from "node:fs";
+import { execSync } from "node:child_process";
+
+let commit = "sin-git";
+try { commit = execSync("git rev-parse --short HEAD").toString().trim(); } catch { /* sin git */ }
+const VERSION = `${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC · ${commit}`;
 
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist", { recursive: true });
@@ -26,5 +31,6 @@ await build({
   bundle: true,
   format: "iife",
   target: "chrome110",
+  define: { __VERSION__: JSON.stringify(VERSION) },
 });
 console.log("Listo: carpeta dist/ armada.");

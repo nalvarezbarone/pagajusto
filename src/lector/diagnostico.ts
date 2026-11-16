@@ -17,7 +17,7 @@ const corto = (t: string | null | undefined, n = 70) => (t ?? "").replace(/\s+/g
 export function diagnosticar(doc: Document, url: string): string {
   const L: string[] = [];
   const u = new URL(url);
-  L.push(`# DIAGNÓSTICO ${u.hostname}${u.pathname.slice(0, 50)}`);
+  L.push(`# DIAGNÓSTICO ${u.hostname}${u.pathname.slice(0, 50)} (versión ${typeof __VERSION__ !== "undefined" ? __VERSION__ : "pruebas"})`);
   L.push(`document.title: ${corto(doc.title, 120)}`);
   doc.querySelectorAll('meta[property^="og:"], meta[property^="product:"], meta[name="description"]').forEach((m) =>
     L.push(`meta ${m.getAttribute("property") ?? m.getAttribute("name")}: ${corto(m.getAttribute("content"), 100)}`));

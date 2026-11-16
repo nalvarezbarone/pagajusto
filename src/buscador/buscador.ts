@@ -66,11 +66,13 @@ async function htmlPorFetch(url: string): Promise<{ html: string; status: number
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Plan B: abre la búsqueda en una ventana chica, VISIBLE pero sin quitarte el foco, y lee el HTML ya dibujado.
+ * Plan B: abre la búsqueda en una ventana chica AL FRENTE (unos segundos), lee el HTML ya dibujado y te devuelve a tu ventana.
  * Una pestaña en segundo plano NO sirve: el navegador la "duerme" y los productos no se dibujan (lo comprobó el dueño el 16/11/2026).
  */
 async function htmlPorPestana(url: string): Promise<{ html: string; status: number; urlFinal?: string }> {
-  const ventana = await chrome.windows.create({ url, type: "popup", focused: false, width: 1100, height: 800 });
+  // Se abre AL FRENTE: una ventana tapada por otras no dibuja los productos (el navegador no la renderiza). Al terminar se devuelve el foco.
+  const origen = await chrome.windows.getCurrent().catch(() => undefined);
+  const ventana = await chrome.windows.create({ url, type: "popup", focused: true, width: 1100, height: 800 });
   const tabId = ventana.tabs?.[0]?.id;
   if (tabId === undefined || ventana.id === undefined) throw new Error("no pude abrir la ventana de consulta");
   try {
@@ -93,6 +95,7 @@ async function htmlPorPestana(url: string): Promise<{ html: string; status: numb
     }
   } finally {
     void chrome.windows.remove(ventana.id).catch(() => undefined);
+    if (origen?.id !== undefined) void chrome.windows.update(origen.id, { focused: true }).catch(() => undefined);
   }
 }
 

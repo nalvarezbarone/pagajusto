@@ -247,3 +247,4 @@ document.getElementById("diagnostico")!.addEventListener("click", async () => {
   } catch (e) { msg.textContent = String((e as Error).message ?? e); }
 });
 document.getElementById("abrir-fuentes")!.addEventListener("click", () => { void chrome.tabs.create({ url: chrome.runtime.getURL("fuentes.html") }); });
+document.getElementById("version")!.textContent = __VERSION__;

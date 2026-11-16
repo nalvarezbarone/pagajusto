@@ -8,6 +8,7 @@ import { almacenChrome, crearCache, TTL_RESULTADOS_MS } from "../cache/cache";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; };
 const cache = crearCache(almacenChrome);
+$("version").textContent = __VERSION__;
 
 // Casillas para elegir qué fuentes consultar
 const cont = $("fuentes");
