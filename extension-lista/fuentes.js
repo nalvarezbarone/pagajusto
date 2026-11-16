@@ -140,20 +140,22 @@
     }
     return ficha;
   }
-  function mismoProducto(objetivo, otra) {
+  function mismoProducto(objetivo, otra, opciones = {}) {
     const supuestos = [];
     if (!otra.esConsola) return { igual: false, motivo: otra.excluidoPor ?? "no es una consola", detalle: otra.detalle ?? void 0 };
     if (objetivo.familia !== otra.familia) return { igual: false, motivo: "otra familia de consola" };
     if (objetivo.modelo && otra.modelo && otra.modelo !== objetivo.modelo) return { igual: false, motivo: "otro modelo" };
     if (objetivo.modelo && !otra.modelo) supuestos.push("no dice el modelo (se supone " + objetivo.modelo + ")");
-    if (objetivo.edicion && otra.edicion && objetivo.edicion !== otra.edicion) return { igual: false, motivo: "otra edici\xF3n (digital / disco)" };
-    if (objetivo.edicion && !otra.edicion) return { igual: false, motivo: "no dice si es digital o con disco" };
+    if (!opciones.ignorarEdicion && objetivo.edicion) {
+      if (otra.edicion && objetivo.edicion !== otra.edicion) return { igual: false, motivo: "otra edici\xF3n (digital / disco)" };
+      if (!otra.edicion) supuestos.push("no dice la edici\xF3n (se supone " + (objetivo.edicion === "digital" ? "digital" : "con disco") + ")");
+    }
     if (objetivo.capacidad && otra.capacidad && objetivo.capacidad !== otra.capacidad) return { igual: false, motivo: "otra capacidad" };
-    if (objetivo.joysticks !== otra.joysticks) return { igual: false, motivo: "otra cantidad de joysticks" };
-    if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido", detalle: otra.detalle ?? void 0 };
-    const a = objetivo.paquete.join("|");
-    const b = otra.paquete.join("|");
-    if (a !== b) return { igual: false, motivo: "otro paquete de juegos" };
+    if (!opciones.ignorarPaquete) {
+      if (objetivo.joysticks !== otra.joysticks) return { igual: false, motivo: "otra cantidad de joysticks" };
+      if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido", detalle: otra.detalle ?? void 0 };
+      if (objetivo.paquete.join("|") !== otra.paquete.join("|")) return { igual: false, motivo: "otro paquete de juegos" };
+    }
     return supuestos.length ? { igual: true, supuestos } : { igual: true };
   }
 
@@ -776,7 +778,7 @@
       if (p.esLaVista && !sinCotizacion) precioVisto = precioPesos;
       const descartar = (motivo, detalle) => descartadas.push({ publicacion: p, motivo, detalle });
       if (!p.esLaVista) {
-        const mismo = mismoProducto(op.objetivo, identificar(p.titulo));
+        const mismo = mismoProducto(op.objetivo, identificar(p.titulo), op.opcionesComparacion);
         if (!mismo.igual) {
           descartar(mismo.motivo ?? "otro producto", mismo.detalle);
           continue;
@@ -866,7 +868,7 @@
     }
     const med = mediana(todos);
     let bajoPorSupuestos = false;
-    if (usadas.length > 0 && usadas.filter((u) => u.avisos.some((a) => a.startsWith("no dice el modelo"))).length > usadas.length / 2) {
+    if (usadas.length > 0 && usadas.filter((u) => u.avisos.some((a) => a.startsWith("no dice"))).length > usadas.length / 2) {
       bajoPorSupuestos = true;
       nivel = nivel === "muy-confiable" ? "orientativo" : "pocos-datos";
     }
@@ -885,6 +887,25 @@
       precioVisto
     };
   }
+  var NIVELES = [
+    { id: 0, nombre: "exacto", descripcion: "mismo modelo, edici\xF3n y paquete de juegos", opciones: {} },
+    { id: 1, nombre: "misma consola y edici\xF3n", descripcion: "misma consola y edici\xF3n, CUALQUIER paquete de juegos", opciones: { ignorarPaquete: true } },
+    { id: 2, nombre: "la consola en s\xED", descripcion: "misma consola, cualquier edici\xF3n y paquete de juegos", opciones: { ignorarPaquete: true, ignorarEdicion: true } }
+  ];
+  var MINIMO_PRECIOS = 3;
+  function calcularEscalonado(publicaciones, op) {
+    const intentos = [];
+    let ultimo = null;
+    for (const n2 of NIVELES) {
+      const r2 = calcular(publicaciones, { ...op, opcionesComparacion: n2.opciones });
+      intentos.push({ nivel: n2, cantidad: r2.cantidad });
+      ultimo = { r: r2, n: n2 };
+      if (r2.cantidad >= MINIMO_PRECIOS) break;
+    }
+    const { r, n } = ultimo;
+    const confianzaFinal = n.id > 0 && r.confianza === "muy-confiable" ? "orientativo" : r.confianza;
+    return { ...r, confianza: confianzaFinal, nivel: n, intentos };
+  }
 
   // src/buscador/diagnostico.ts
   function limpiar(t) {
@@ -900,7 +921,7 @@
   function diagnosticarResultados(html, consulta, urlPedida, urlFinal) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const L = [];
-    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:13 UTC \xB7 9153753" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:15 UTC \xB7 2513c01" : "pruebas"})`);
     L.push(`pedida: ${urlPedida}`);
     if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
     L.push(`tama\xF1o: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);
@@ -1006,7 +1027,7 @@
     return d.innerHTML;
   };
   var cache = crearCache(almacenChrome);
-  $("version").textContent = "2026-11-16 22:13 UTC \xB7 9153753";
+  $("version").textContent = "2026-11-16 22:15 UTC \xB7 2513c01";
   var cont = $("fuentes");
   for (const f of FUENTES) {
     const l = document.createElement("label");
@@ -1062,7 +1083,7 @@
       document.getElementById("dm-" + m.fuente.id).textContent = "Copiado. Pegalo en el chat.";
     }));
     const publicaciones = mediciones.flatMap(aPublicaciones);
-    const r = calcular(publicaciones, { objetivo: ficha, hoy: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), cotizacionDolar: null, estadoBuscado: estado });
+    const r = calcularEscalonado(publicaciones, { objetivo: ficha, hoy: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), cotizacionDolar: null, estadoBuscado: estado });
     ultimoResumen = armarResumen($("producto").value, estado, total, !!guardada, mediciones, r);
     $("copiar-caja").hidden = false;
     const area = $("resumen-texto");
@@ -1073,6 +1094,7 @@
     const motivos = /* @__PURE__ */ new Map();
     r.descartadas.forEach((d) => motivos.set(d.motivo, (motivos.get(d.motivo) ?? 0) + 1));
     caja.innerHTML = `<b>Resultado del c\xE1lculo (${estado})</b><br>
+    <p class="chico">Comparaci\xF3n: <b>${esc(r.nivel.nombre)}</b> (${esc(r.nivel.descripcion)}). Intentos: ${r.intentos.map((i) => `${esc(i.nivel.nombre)}: ${i.cantidad}`).join(" \xB7 ")}</p>
     ${r.medianaGeneral ? `Precio justo: <b>${formatoPesos(r.medianaGeneral)}</b>` : `<span class="amarillo">Sin n\xFAmero: hay ${r.cantidad} precios comparables (hacen falta 3 o m\xE1s)</span>`}
     \xB7 basado en ${r.cantidad} precios \xB7 confianza: ${r.confianza}
     <details open><summary>Precios usados (${r.usadas.length})</summary><table>${r.usadas.map((u) => `<tr><td>${esc(u.publicacion.titulo.slice(0, 70))}</td><td>${esc(u.publicacion.fuente)}</td><td>${formatoPesos(u.precioPesos)}</td></tr>`).join("")}</table></details>
@@ -1082,9 +1104,10 @@
   var ultimoResumen = "";
   function armarResumen(titulo, estado, total, desdeCache, mediciones, r) {
     const L = [];
-    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:13 UTC \xB7 9153753"})`);
+    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:15 UTC \xB7 2513c01"})`);
     L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde cach\xE9)" : ""} (criterio 10 s)`);
     mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALL\xD3 (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1e3).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
+    L.push(`COMPARACI\xD3N: nivel ${r.nivel.id} (${r.nivel.nombre}): ${r.nivel.descripcion}. Intentos: ${r.intentos.map((i) => `nivel ${i.nivel.id}=${i.cantidad} precios`).join(", ")}`);
     L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN N\xDAMERO: ${r.cantidad} precios comparables (hacen falta 3)`);
     const prec = r.usadas.map((u) => u.precioPesos);
     if (prec.length) L.push(`rango usado: ${formatoPesos(Math.min(...prec))} a ${formatoPesos(Math.max(...prec))}`);

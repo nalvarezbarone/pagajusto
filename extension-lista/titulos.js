@@ -140,20 +140,22 @@
     }
     return ficha;
   }
-  function mismoProducto(objetivo, otra) {
+  function mismoProducto(objetivo, otra, opciones = {}) {
     const supuestos = [];
     if (!otra.esConsola) return { igual: false, motivo: otra.excluidoPor ?? "no es una consola", detalle: otra.detalle ?? void 0 };
     if (objetivo.familia !== otra.familia) return { igual: false, motivo: "otra familia de consola" };
     if (objetivo.modelo && otra.modelo && otra.modelo !== objetivo.modelo) return { igual: false, motivo: "otro modelo" };
     if (objetivo.modelo && !otra.modelo) supuestos.push("no dice el modelo (se supone " + objetivo.modelo + ")");
-    if (objetivo.edicion && otra.edicion && objetivo.edicion !== otra.edicion) return { igual: false, motivo: "otra edici\xF3n (digital / disco)" };
-    if (objetivo.edicion && !otra.edicion) return { igual: false, motivo: "no dice si es digital o con disco" };
+    if (!opciones.ignorarEdicion && objetivo.edicion) {
+      if (otra.edicion && objetivo.edicion !== otra.edicion) return { igual: false, motivo: "otra edici\xF3n (digital / disco)" };
+      if (!otra.edicion) supuestos.push("no dice la edici\xF3n (se supone " + (objetivo.edicion === "digital" ? "digital" : "con disco") + ")");
+    }
     if (objetivo.capacidad && otra.capacidad && objetivo.capacidad !== otra.capacidad) return { igual: false, motivo: "otra capacidad" };
-    if (objetivo.joysticks !== otra.joysticks) return { igual: false, motivo: "otra cantidad de joysticks" };
-    if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido", detalle: otra.detalle ?? void 0 };
-    const a = objetivo.paquete.join("|");
-    const b = otra.paquete.join("|");
-    if (a !== b) return { igual: false, motivo: "otro paquete de juegos" };
+    if (!opciones.ignorarPaquete) {
+      if (objetivo.joysticks !== otra.joysticks) return { igual: false, motivo: "otra cantidad de joysticks" };
+      if (otra.paqueteNoReconocido) return { igual: false, motivo: "paquete no reconocido", detalle: otra.detalle ?? void 0 };
+      if (objetivo.paquete.join("|") !== otra.paquete.join("|")) return { igual: false, motivo: "otro paquete de juegos" };
+    }
     return supuestos.length ? { igual: true, supuestos } : { igual: true };
   }
 
