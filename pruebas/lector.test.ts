@@ -141,3 +141,15 @@ describe("comparadores de precios (HardGamers)", () => {
     expect(limpiarTitulo("PS5 Slim")).toBe("PS5 Slim");
   });
 });
+
+describe("Marketplace: el título es el encabezado más cercano antes del precio", () => {
+  it("ignora anuncios y secciones que están antes o después", () => {
+    const d = pagina(`<body><div role="dialog"><h2>Publicidad</h2><h2>Oferta imperdible en tu zona</h2><h1>PS5 Slim digital 1TB</h1><div>$ 950.000</div><h2>Sugerencias para vos</h2></div></body>`);
+    const l = leerPagina(d, "https://www.facebook.com/marketplace/item/3/", AHORA);
+    expect(l.titulo).toBe("PS5 Slim digital 1TB");
+  });
+  it("'Publicidad' y 'Patrocinado' nunca son el título", () => {
+    const d = pagina(`<body><div role="dialog"><h2>Publicidad</h2><h2>Patrocinado</h2><h1>Xbox Series X</h1><div>$ 1.200.000</div></div></body>`);
+    expect(leerPagina(d, "https://www.facebook.com/marketplace/item/4/", AHORA).titulo).toBe("Xbox Series X");
+  });
+});

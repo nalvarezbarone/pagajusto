@@ -266,7 +266,7 @@
     if (!tituloEl) return null;
     return textoPlano(tituloEl, doc, max, raiz);
   }
-  var ENCABEZADOS_GENERICOS = /^(notificaciones|marketplace|inicio|messenger|men[uú]|buscar|facebook|instagram|detalles?|descripci[oó]n|informaci[oó]n del vendedor|publicaciones? similares?|sugerencias?|chats?|clasificados|categor[ií]as?|filtros?|contactos?|explorar|reels?|historias?|comentarios?)$/i;
+  var ENCABEZADOS_GENERICOS = /^(notificaciones|marketplace|inicio|messenger|men[uú]|buscar|facebook|instagram|detalles?|descripci[oó]n|informaci[oó]n del vendedor|publicaciones? similares?|sugerencias?|chats?|clasificados|categor[ií]as?|filtros?|contactos?|explorar|reels?|historias?|comentarios?|publicidad|patrocinado|anuncio|sponsored|ver todo|ver m[aá]s)$/i;
   function raizPrincipal(doc, sitio) {
     if (sitio === "marketplace" || sitio === "instagram") {
       const ventanas = Array.from(doc.querySelectorAll('[role="dialog"]')).filter((d) => (d.textContent ?? "").trim().length > 40);
@@ -276,13 +276,34 @@
     }
     return doc.body;
   }
+  function nodoConPrecio(raiz) {
+    const doc = raiz.ownerDocument;
+    const w = doc.createTreeWalker(
+      raiz,
+      4
+      /* NodeFilter.SHOW_TEXT */
+    );
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const t = n.textContent ?? "";
+      if (t.trim().length < 60 && leerPrecios(t).base) return n;
+    }
+    return null;
+  }
   function elementoTitulo(doc, sitio, raiz) {
     if (sitio === "marketplace" || sitio === "instagram") {
-      const candidatos = Array.from(raiz.querySelectorAll('h1, h2, h3, [role="heading"]'));
-      return candidatos.find((e) => {
+      const validos = Array.from(raiz.querySelectorAll('h1, h2, h3, [role="heading"]')).filter((e) => {
         const t = (e.textContent ?? "").trim();
         return t.length >= 6 && !ENCABEZADOS_GENERICOS.test(t);
-      }) ?? null;
+      });
+      const precio = nodoConPrecio(raiz);
+      if (precio) {
+        const antes = validos.filter(
+          (e) => e.compareDocumentPosition(precio) & 4
+          /* Node.DOCUMENT_POSITION_FOLLOWING */
+        );
+        if (antes.length) return antes[antes.length - 1];
+      }
+      return validos[0] ?? null;
     }
     return doc.querySelector("h1");
   }

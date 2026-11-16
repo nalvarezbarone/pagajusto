@@ -129,7 +129,7 @@ function textoDespuesDelTitulo(doc: Document, tituloEl: Element | null, raiz: El
 
 // ---------- Páginas tipo "aplicación" (Marketplace, Instagram) ----------
 /** Encabezados que NO son el título de la publicación (menús, secciones de la interfaz). */
-const ENCABEZADOS_GENERICOS = /^(notificaciones|marketplace|inicio|messenger|men[uú]|buscar|facebook|instagram|detalles?|descripci[oó]n|informaci[oó]n del vendedor|publicaciones? similares?|sugerencias?|chats?|clasificados|categor[ií]as?|filtros?|contactos?|explorar|reels?|historias?|comentarios?)$/i;
+const ENCABEZADOS_GENERICOS = /^(notificaciones|marketplace|inicio|messenger|men[uú]|buscar|facebook|instagram|detalles?|descripci[oó]n|informaci[oó]n del vendedor|publicaciones? similares?|sugerencias?|chats?|clasificados|categor[ií]as?|filtros?|contactos?|explorar|reels?|historias?|comentarios?|publicidad|patrocinado|anuncio|sponsored|ver todo|ver m[aá]s)$/i;
 
 /**
  * En Marketplace e Instagram la publicación suele abrirse en una ventana emergente (role="dialog") encima del resto de la página.
@@ -145,13 +145,30 @@ function raizPrincipal(doc: Document, sitio: Sitio): Element {
   return doc.body;
 }
 
+/** Primer texto de la zona que contiene un precio (para ubicar dónde está el título: justo antes). */
+function nodoConPrecio(raiz: Element): Node | null {
+  const doc = raiz.ownerDocument;
+  const w = doc.createTreeWalker(raiz, 4 /* NodeFilter.SHOW_TEXT */);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const t = n.textContent ?? "";
+    if (t.trim().length < 60 && leerPrecios(t).base) return n;
+  }
+  return null;
+}
+
 function elementoTitulo(doc: Document, sitio: Sitio, raiz: Element): Element | null {
   if (sitio === "marketplace" || sitio === "instagram") {
-    const candidatos = Array.from(raiz.querySelectorAll('h1, h2, h3, [role="heading"]'));
-    return candidatos.find((e) => {
+    const validos = Array.from(raiz.querySelectorAll('h1, h2, h3, [role="heading"]')).filter((e) => {
       const t = (e.textContent ?? "").trim();
       return t.length >= 6 && !ENCABEZADOS_GENERICOS.test(t);
-    }) ?? null;
+    });
+    // El título de una publicación está justo ANTES del precio: se elige el encabezado más cercano que lo precede.
+    const precio = nodoConPrecio(raiz);
+    if (precio) {
+      const antes = validos.filter((e) => e.compareDocumentPosition(precio) & 4 /* Node.DOCUMENT_POSITION_FOLLOWING */);
+      if (antes.length) return antes[antes.length - 1];
+    }
+    return validos[0] ?? null;
   }
   return doc.querySelector("h1");
 }
