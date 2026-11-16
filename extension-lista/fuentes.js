@@ -441,10 +441,12 @@
         }
       }
       const precio = Number(mp[1]);
+      const mc = ventana.match(/"item_condition":\{"text":"((?:[^"\\]|\\.)*)"/);
+      const condicion = (mc?.[1] ?? "").toLowerCase();
       const clave = `${titulo}|${precio}`;
       if (!precio || titulo.length < 8 || vistos.has(clave)) return;
       vistos.add(clave);
-      salida.push({ titulo: String(titulo).slice(0, 200), precio, moneda: /^u/i.test(mp[2]) ? "USD" : "ARS", url: abs(url, base), texto: ventana.slice(0, 1500).toLowerCase(), origen: "json-embebido" });
+      salida.push({ titulo: String(titulo).slice(0, 200), precio, moneda: /^u/i.test(mp[2]) ? "USD" : "ARS", url: abs(url, base), texto: `${ventana.slice(0, 1500).toLowerCase()} condicion:${condicion || "nuevo"} ${String(url ?? "").toLowerCase()}`, origen: "json-embebido" });
     });
     return salida;
   }
@@ -658,7 +660,9 @@
     return m.items.map((i) => {
       const t = identificar(i.titulo);
       const texto = i.texto.toLowerCase();
-      const estado = t.estado ?? (/\busado\b/.test(texto) ? "usado" : /reacondicionad/.test(texto) ? "reacondicionado" : m.fuente.estadoPorDefecto);
+      const cond = texto.match(/condicion:(\S+)/)?.[1];
+      const deTarjeta = cond === "usado" ? "usado" : cond?.startsWith("reacondicionad") ? "reacondicionado" : cond === "nuevo" ? "nuevo" : null;
+      const estado = deTarjeta ?? t.estado ?? (/\busado\b/.test(texto) ? "usado" : /reacondicionad/.test(texto) ? "reacondicionado" : m.fuente.estadoPorDefecto);
       return {
         titulo: i.titulo,
         precio: i.precio,
@@ -835,7 +839,7 @@
   function diagnosticarResultados(html, consulta, urlPedida, urlFinal) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const L = [];
-    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 18:48 UTC \xB7 46d8a47" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 18:53 UTC \xB7 1077be3" : "pruebas"})`);
     L.push(`pedida: ${urlPedida}`);
     if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
     L.push(`tama\xF1o: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);
@@ -941,7 +945,7 @@
     return d.innerHTML;
   };
   var cache = crearCache(almacenChrome);
-  $("version").textContent = "2026-11-16 18:48 UTC \xB7 46d8a47";
+  $("version").textContent = "2026-11-16 18:53 UTC \xB7 1077be3";
   var cont = $("fuentes");
   for (const f of FUENTES) {
     const l = document.createElement("label");
@@ -997,6 +1001,8 @@
     }));
     const publicaciones = mediciones.flatMap(aPublicaciones);
     const r = calcular(publicaciones, { objetivo: ficha, hoy: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), cotizacionDolar: null, estadoBuscado: estado });
+    ultimoResumen = armarResumen($("producto").value, estado, total, !!guardada, mediciones, r);
+    $("copiar-caja").hidden = false;
     const caja = $("calculo");
     caja.hidden = false;
     const motivos = /* @__PURE__ */ new Map();
@@ -1007,5 +1013,27 @@
     <details open><summary>Precios usados (${r.usadas.length})</summary><table>${r.usadas.map((u) => `<tr><td>${esc(u.publicacion.titulo.slice(0, 70))}</td><td>${esc(u.publicacion.fuente)}</td><td>${formatoPesos(u.precioPesos)}</td></tr>`).join("")}</table></details>
     <details><summary>Descartados por motivo</summary><table>${[...motivos].sort((a, b) => b[1] - a[1]).map(([mo, n]) => `<tr><td>${n}</td><td>${esc(mo)}</td></tr>`).join("")}</table></details>
     <p class="chico">Dispersi\xF3n (m\xEDnimo\u2013m\xE1ximo de los usados): ${r.usadas.length ? formatoPesos(Math.min(...r.usadas.map((u) => u.precioPesos))) + " \u2013 " + formatoPesos(Math.max(...r.usadas.map((u) => u.precioPesos))) : "\u2014"}</p>`;
+  });
+  var ultimoResumen = "";
+  function armarResumen(titulo, estado, total, desdeCache, mediciones, r) {
+    const L = [];
+    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 18:53 UTC \xB7 1077be3"})`);
+    L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde cach\xE9)" : ""} (criterio 10 s)`);
+    mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALL\xD3 (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1e3).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
+    L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN N\xDAMERO: ${r.cantidad} precios comparables (hacen falta 3)`);
+    const prec = r.usadas.map((u) => u.precioPesos);
+    if (prec.length) L.push(`rango usado: ${formatoPesos(Math.min(...prec))} a ${formatoPesos(Math.max(...prec))}`);
+    Object.entries(r.medianaPorVendedor).forEach(([v, d]) => L.push(`mediana ${v}: ${formatoPesos(d.mediana)} (${d.cantidad})`));
+    L.push(`## PRECIOS USADOS (${r.usadas.length})`);
+    r.usadas.forEach((u) => L.push(`- ${formatoPesos(u.precioPesos)} | ${u.publicacion.fuente} | ${u.publicacion.titulo.slice(0, 80)}`));
+    const porMotivo = /* @__PURE__ */ new Map();
+    r.descartadas.forEach((d) => porMotivo.set(d.motivo, [...porMotivo.get(d.motivo) ?? [], `${formatoPesos(d.publicacion.precio)} ${d.publicacion.titulo.slice(0, 60)}`]));
+    L.push(`## DESCARTADOS (${r.descartadas.length})`);
+    [...porMotivo].sort((a, b) => b[1].length - a[1].length).forEach(([mo, ej]) => L.push(`- ${ej.length}\xD7 ${mo}. Ej: ${ej.slice(0, 3).join(" || ")}`));
+    return L.join("\n");
+  }
+  $("copiar-resumen").addEventListener("click", async () => {
+    await navigator.clipboard.writeText(ultimoResumen);
+    $("resumen-msg").textContent = "Copiado. Pegalo en el chat.";
   });
 })();
