@@ -433,6 +433,17 @@
     }
     return salida;
   }
+  function preciosDeLaTarjeta(ventana) {
+    const vistos = /* @__PURE__ */ new Set();
+    const salida = [];
+    for (const m of ventana.matchAll(/"current_price":\{"value":(\d+(?:\.\d+)?),"currency":"([A-Za-z]+)"/g)) {
+      const valor = Number(m[1]);
+      if (!valor || vistos.has(valor)) continue;
+      vistos.add(valor);
+      salida.push({ valor, moneda: /^u/i.test(m[2]) ? "USD" : "ARS" });
+    }
+    return salida;
+  }
   function extraerPolycardsPorTexto(texto, base) {
     const salida = [];
     const vistos = /* @__PURE__ */ new Set();
@@ -459,13 +470,22 @@
           url = mu[1];
         }
       }
-      const precio = Number(mp[1]);
+      const todos = preciosDeLaTarjeta(ventana);
       const mc = ventana.match(/"item_condition":\{"text":"((?:[^"\\]|\\.)*)"/);
       const condicion = (mc?.[1] ?? "").toLowerCase();
-      const clave = `${titulo}|${precio}`;
-      if (!precio || titulo.length < 8 || vistos.has(clave)) return;
-      vistos.add(clave);
-      salida.push({ titulo: String(titulo).slice(0, 200), precio, moneda: /^u/i.test(mp[2]) ? "USD" : "ARS", url: abs(url, base), texto: `${ventana.slice(0, 1500).toLowerCase()} condicion:${condicion || "nuevo"} ${String(url ?? "").toLowerCase()}`, origen: "json-embebido" });
+      todos.forEach((pr, idx) => {
+        const clave = `${titulo}|${pr.valor}`;
+        if (titulo.length < 8 || vistos.has(clave)) return;
+        vistos.add(clave);
+        salida.push({
+          titulo: String(titulo).slice(0, 200),
+          precio: pr.valor,
+          moneda: pr.moneda,
+          url: abs(url, base),
+          texto: `${ventana.slice(0, 1500).toLowerCase()} condicion:${condicion || "nuevo"} ${idx > 0 ? "otra-opcion " : ""}${String(url ?? "").toLowerCase()}`,
+          origen: "json-embebido"
+        });
+      });
     });
     return salida;
   }
@@ -495,7 +515,13 @@
         const titulo = tit?.title?.text ?? tit?.text ?? "";
         const cur = pre?.price?.current_price ?? pre?.current_price ?? pre?.price;
         const { v, m } = monto(cur);
-        if (titulo && v) agregar(String(titulo), v, m, n.metadata?.url ?? n.url ?? null, JSON.stringify(n.components).toLowerCase());
+        if (titulo && v) {
+          const crudo = JSON.stringify(n.components);
+          const cond = crudo.match(/"item_condition":\{"text":"([^"]*)"/)?.[1]?.toLowerCase() ?? "nuevo";
+          const url = n.metadata?.url ?? n.url ?? null;
+          agregar(String(titulo), v, m, url, `${crudo.toLowerCase().slice(0, 1500)} condicion:${cond}`);
+          for (const pr of preciosDeLaTarjeta(crudo)) agregar(String(titulo), pr.valor, pr.moneda, url, `${crudo.toLowerCase().slice(0, 1500)} condicion:${cond} otra-opcion`);
+        }
       } else {
         const titulo = [n.title, n.name].find((x) => typeof x === "string" && x.length >= 8) ?? (typeof n.title?.text === "string" ? n.title.text : "");
         const p = n.current_price ?? n.sale_price ?? n.price;
@@ -874,7 +900,7 @@
   function diagnosticarResultados(html, consulta, urlPedida, urlFinal) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const L = [];
-    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:11 UTC \xB7 e490c3d" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 22:13 UTC \xB7 9153753" : "pruebas"})`);
     L.push(`pedida: ${urlPedida}`);
     if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
     L.push(`tama\xF1o: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);
@@ -980,7 +1006,7 @@
     return d.innerHTML;
   };
   var cache = crearCache(almacenChrome);
-  $("version").textContent = "2026-11-16 22:11 UTC \xB7 e490c3d";
+  $("version").textContent = "2026-11-16 22:13 UTC \xB7 9153753";
   var cont = $("fuentes");
   for (const f of FUENTES) {
     const l = document.createElement("label");
@@ -1056,7 +1082,7 @@
   var ultimoResumen = "";
   function armarResumen(titulo, estado, total, desdeCache, mediciones, r) {
     const L = [];
-    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:11 UTC \xB7 e490c3d"})`);
+    L.push(`# RESUMEN DE LA PRUEBA (versi\xF3n ${"2026-11-16 22:13 UTC \xB7 9153753"})`);
     L.push(`producto: ${titulo} | estado: ${estado} | tiempo total: ${total.toFixed(1)} s${desdeCache ? " (desde cach\xE9)" : ""} (criterio 10 s)`);
     mediciones.forEach((m) => L.push(`- ${m.fuente.nombre}: ${m.ok ? m.items.length + " productos" : "FALL\xD3 (" + (m.motivo ?? "?") + ")"} en ${(m.ms / 1e3).toFixed(1)} s${m.reintentoEnPestana ? " [con ventana]" : ""}`));
     L.push(r.medianaGeneral ? `PRECIO JUSTO: ${formatoPesos(r.medianaGeneral)} | basado en ${r.cantidad} precios | confianza ${r.confianza}` : `SIN N\xDAMERO: ${r.cantidad} precios comparables (hacen falta 3)`);
