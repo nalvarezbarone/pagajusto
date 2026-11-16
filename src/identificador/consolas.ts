@@ -73,11 +73,18 @@ export function identificar(tituloOriginal: string): Ficha {
     gradoUsado: null,
   };
 
-  // 1) Familia
-  if (/\bswitch\s?2\b/.test(t)) ficha.familia = "switch2";
-  else if (/\b(?:nintendo )?switch\b/.test(t)) ficha.familia = "switch";
-  else if (/\b(?:ps5|ps 5|playstation ?5|play ?station ?5)\b/.test(t)) ficha.familia = "ps5";
-  else if (/\bxbox\b.*\bseries\b|\bxbox series\b|\bseries [xs]\b/.test(t)) ficha.familia = "xbox-series";
+  // 1) Familia (se anota DÓNDE aparece en el título: un nombre de consola al final suele ser un juego o accesorio "para" esa consola)
+  const PATRONES_FAMILIA: Array<[RegExp, Familia]> = [
+    [/\bswitch\s?2\b/, "switch2"],
+    [/\b(?:nintendo )?switch\b/, "switch"],
+    [/\b(?:ps5|ps 5|playstation ?5|play ?station ?5)\b/, "ps5"],
+    [/\bxbox\b.*\bseries\b|\bxbox series\b|\bseries [xs]\b/, "xbox-series"],
+  ];
+  let posFamilia = -1;
+  for (const [regex, fam] of PATRONES_FAMILIA) {
+    const m = regex.exec(t);
+    if (m) { ficha.familia = fam; posFamilia = m.index; break; }
+  }
 
   // 2) Exclusiones (accesorios, juegos sueltos, repuestos...)
   for (const [regex, motivo] of EXCLUSIONES) {
@@ -91,6 +98,21 @@ export function identificar(tituloOriginal: string): Ficha {
   }
   if (!ficha.familia) {
     ficha.excluidoPor = "no se reconoce una consola";
+    return ficha;
+  }
+  // Si antes del nombre de la consola hay OTRAS palabras (que no sean "consola", la marca, "nueva", "vendo"…), el título empieza con otro nombre:
+  // es un videojuego o un accesorio ("Forza Horizon 5 - Xbox Series X", "Cable para PS5"), no la consola.
+  if (!/\b(?:consola|console)\b/.test(t) && posFamilia > 0) {
+    const permitidas = /^(?:sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
+    const sobrantes = t.slice(0, posFamilia).split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
+    if (sobrantes.length > 0) {
+      ficha.excluidoPor = "videojuego o accesorio (el título empieza con otro nombre antes de la consola)";
+      return ficha;
+    }
+  }
+  // "… para Xbox Series X|S", "compatible con PS5": es algo PARA la consola.
+  if (!/\b(?:consola|console)\b/.test(t) && /\b(?:para|compatible con|compatible|for)\s+(?:la\s+|el\s+)?(?:consola\s+)?(?:ps5|playstation|xbox|switch|nintendo)/.test(t)) {
+    ficha.excluidoPor = "accesorio o juego para la consola";
     return ficha;
   }
   ficha.esConsola = true;

@@ -16,6 +16,8 @@ export interface FuenteDef {
   /** Estado que se supone si la tarjeta no dice nada. */
   estadoPorDefecto: "nuevo" | null;
   secundaria?: boolean;
+  /** ¿Vende usados? Las tiendas de electrodomésticos no: si se busca "usado" no se las consulta (menos consultas, y no tiene sentido). */
+  vendeUsados: boolean;
 }
 
 const guiones = (q: string) => q.trim().toLowerCase().replace(/\s+/g, "-");
@@ -23,14 +25,20 @@ const mas = (q: string) => encodeURIComponent(q.trim());
 
 export const FUENTES: FuenteDef[] = [
   { id: "ml", nombre: "Mercado Libre", origenes: ["https://listado.mercadolibre.com.ar/*", "https://www.mercadolibre.com.ar/*"],
-    url: (q) => `https://listado.mercadolibre.com.ar/${guiones(q)}`, vendedor: "mercado-libre", fuente: "mercado-libre", estadoPorDefecto: "nuevo" },
+    url: (q) => `https://listado.mercadolibre.com.ar/${guiones(q)}`, vendedor: "mercado-libre", fuente: "mercado-libre", estadoPorDefecto: "nuevo", vendeUsados: true },
   { id: "fravega", nombre: "Frávega", origenes: ["https://www.fravega.com/*"],
-    url: (q) => `https://www.fravega.com/l/?keyword=${mas(q)}`, vendedor: "tienda-grande", fuente: "tienda", estadoPorDefecto: "nuevo" },
+    url: (q) => `https://www.fravega.com/l/?keyword=${mas(q)}`, vendedor: "tienda-grande", fuente: "tienda", estadoPorDefecto: "nuevo", vendeUsados: false },
   { id: "megatone", nombre: "Megatone", origenes: ["https://www.megatone.net/*"],
-    url: (q) => `https://www.megatone.net/resultados-busqueda/?q=${mas(q)}`, vendedor: "tienda-grande", fuente: "tienda", estadoPorDefecto: "nuevo" },
+    url: (q) => `https://www.megatone.net/resultados-busqueda/?q=${mas(q)}`, vendedor: "tienda-grande", fuente: "tienda", estadoPorDefecto: "nuevo", vendeUsados: false },
   { id: "hardgamers", nombre: "HardGamers (secundaria)", origenes: ["https://www.hardgamers.com.ar/*"],
-    url: (q) => `https://www.hardgamers.com.ar/search?q=${mas(q)}`, vendedor: "tienda-grande", fuente: "otra", estadoPorDefecto: "nuevo", secundaria: true },
+    url: (q) => `https://www.hardgamers.com.ar/search?q=${mas(q)}`, vendedor: "tienda-grande", fuente: "otra", estadoPorDefecto: "nuevo", secundaria: true, vendeUsados: false },
 ];
+
+/** Si se busca "usado", las tiendas que solo venden nuevo no se consultan. */
+export function fuentesParaEstado(fuentes: FuenteDef[], estado: "nuevo" | "usado"): { consultar: FuenteDef[]; omitidas: FuenteDef[] } {
+  if (estado === "nuevo") return { consultar: fuentes, omitidas: [] };
+  return { consultar: fuentes.filter((f) => f.vendeUsados), omitidas: fuentes.filter((f) => !f.vendeUsados) };
+}
 
 /** Palabras de búsqueda a partir de la ficha. Se busca amplio (familia + modelo) y se filtra después con el identificador. */
 export function consultaDeFicha(f: Ficha): string {

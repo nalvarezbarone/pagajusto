@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aPublicaciones, consultaDeFicha, consultarFuente, consultarTodas, FUENTES } from "../src/buscador/buscador";
+import { aPublicaciones, consultaDeFicha, consultarFuente, consultarTodas, FUENTES, fuentesParaEstado } from "../src/buscador/buscador";
 import { calcular } from "../src/calculo/filtro";
 import { identificar } from "../src/identificador/consolas";
 
@@ -115,5 +115,35 @@ describe("diagnóstico: no copia datos de sesión", () => {
     const html = `<html><head><title>t</title><script>${grande}</script></head><body><p>nada</p></body></html>`;
     const d = diagnosticarResultados(html, "ps5 slim", "https://x.com/", "https://x.com/");
     expect(d).not.toContain("SECRETO");
+  });
+});
+
+describe("usado: no se consulta a las tiendas que solo venden nuevo", () => {
+  it("nuevo: todas", () => expect(fuentesParaEstado(FUENTES, "nuevo").consultar).toHaveLength(FUENTES.length));
+  it("usado: solo Mercado Libre; las tiendas quedan omitidas", () => {
+    const r = fuentesParaEstado(FUENTES, "usado");
+    expect(r.consultar.map((f) => f.id)).toEqual(["ml"]);
+    expect(r.omitidas.map((f) => f.id)).toEqual(["fravega", "megatone", "hardgamers"]);
+  });
+});
+
+describe("tiendas que devuelven de todo: el filtro deja solo las consolas (caso real Megatone/Xbox)", () => {
+  it("auriculares, juegos y joysticks no entran al cálculo", async () => {
+    const objetivo = identificar("Xbox Series X 1TB");
+    const titulos: Array<[string, string]> = [
+      ["Microsoft Xbox Series X 1tb", "$2.210.000"],
+      ["Consola Xbox Series X 1TB Negra", "$2.300.000"],
+      ["Xbox Series X 1TB Microsoft Digital", "$2.250.000"],
+      ["Auriculares inalámbricos Xbox Bluetooth para Xbox Series X|S", "$422.865"],
+      ["Forza Horizon 5 - Xbox Series X", "$80.000"],
+      ["Joystick Xbox Series X Inalámbrico", "$150.000"],
+      ["Cable HDMI para Xbox Series X", "$20.000"],
+    ];
+    vi.stubGlobal("fetch", async () => respuesta(titulos.map(([n, p]) => `<a href="/producto/x/" class="producto"><div class="detalles"><div class="nombre"><h3>${n}</h3></div><div class="precios sin-descuento"><div class="lista">${p}</div></div></div></a>`).join("")));
+    const m = await consultarFuente(megatone, "xbox series x", "fetch");
+    const r = calcular(aPublicaciones(m), { objetivo, hoy: "2026-11-16", cotizacionDolar: null });
+    expect(r.cantidad).toBe(3);
+    expect(r.medianaGeneral).toBe(2250000);
+    expect(r.descartadas).toHaveLength(4);
   });
 });

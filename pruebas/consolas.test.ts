@@ -100,3 +100,30 @@ describe("marcas y palabras de marketing al final del título no son juegos desc
     expect(identificar("PS5 Slim Digital + Astro Bot + Juego Raro Sony").paqueteNoReconocido).toBe(true);
   });
 });
+
+describe("tiendas que devuelven de todo con la palabra 'xbox' (caso real, Megatone 16/11/2026)", () => {
+  it.each([
+    "Auriculares inalámbricos Xbox Bluetooth para Xbox Series X|S, XBX1",
+    "Forza Horizon 5 - Xbox Series X",
+    "Mortal Kombat 1 Xbox Series X",
+    "Super Mario Odyssey Nintendo Switch",
+    "Cable HDMI para Xbox Series X",
+    "Estuche de viaje para Nintendo Switch OLED",
+    "God Of War Ragnarok PS5",
+    "Disco SSD 1TB compatible con PS5",
+  ])("%s → NO es una consola", (titulo) => expect(identificar(titulo).esConsola).toBe(false));
+
+  it.each([
+    "Microsoft Xbox Series X 1tb - Soy Gamer -",
+    "Consola Xbox Series S 512gb",
+    "Xbox Series X Negra 1TB Microsoft",
+    "Vendo Xbox series x",
+    "Nueva PlayStation 5 Slim Digital + Astro Bot",
+    "Oferta! PS5 Slim 1TB",
+    "Sony PlayStation 5 consola Slim Standard + Juego Astro Bot Y Gt7",
+    "PlayStation PS5 Slim digital 825GB",
+    "Nintendo Switch OLED blanca",
+    "Ps5 cambio por flores 💐",
+    "Consola de juegos Sony PS5 Pro 2TB",
+  ])("%s → SÍ es una consola", (titulo) => expect(identificar(titulo).esConsola).toBe(true));
+});

@@ -55,3 +55,11 @@
 **Pendiente de medir:** tiempo total (criterio 10 s) y resultado del cálculo (precio justo, usados, descartados por motivo).
 **Anotado (baja prioridad):** evitar la ventana de Megatone buscando el servicio interno que usa el sitio para traer los datos.
 **Bug menor conocido:** la traza del lector genérico cuenta mal "precios en esa tarjeta" (muestra el total de la página).
+
+## Ronda 6 — Xbox Series X (16/11/2026): las tiendas devuelven de todo
+
+- ML (47–48 productos) y Frávega (15) leen bien. Megatone (con su ventana): **56 resultados** para "xbox series", pero el propio sitio avisa *"No hay resultados para 'xbox series'. Te mostramos las opciones que coinciden"* y muestra auriculares, joysticks, videojuegos.
+- **Observación del dueño:** las tiendas de electrodomésticos devuelven cualquier cosa que tenga la palabra; además **no venden usados ni reacondicionados**, así que es raro que den resultados en ese caso.
+- **Error mío encontrado:** un videojuego como "Forza Horizon 5 - Xbox Series X" se tomaba por una consola. Cambio: si antes del nombre de la consola hay otras palabras (ej. el nombre de un juego), o dice "para/compatible con Xbox…", no es la consola. Cubierto con pruebas (títulos reales de Megatone).
+- **Cambio:** si se busca **Usado**, no se consultan las tiendas (solo Mercado Libre): menos consultas y sin sentido consultar donde no hay usados.
+- **Pendiente:** ver cómo marca Mercado Libre el estado "Usado" dentro de sus resultados (el diagnóstico ahora trae las apariciones de "usado"). Si no lo marca, hay que usar el filtro de condición en la URL.

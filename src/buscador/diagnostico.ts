@@ -69,6 +69,10 @@ export function diagnosticarResultados(html: string, consulta: string, urlPedida
     L.push(`- apariciones: "polycard"=${(dec.match(/"polycard"/g) ?? []).length}, "components"=${(dec.match(/"components"/g) ?? []).length}, "current_price"=${(dec.match(/"current_price"/g) ?? []).length}, "title"=${(dec.match(/"title"/g) ?? []).length}`);
     const m2 = dec.search(/"current_price"/);
     if (m2 >= 0) L.push(`- fragmento alrededor del primer precio: …${corto(limpiar(dec.slice(Math.max(0, m2 - 900), m2 + 500)), 1500)}…`);
+    const usados = Array.from(dec.matchAll(/usado|reacondicionad/gi)).length;
+    L.push(`- apariciones de "usado"/"reacondicionado": ${usados}`);
+    const mu = dec.search(/usado|reacondicionad/i);
+    if (mu >= 0) L.push(`- fragmento alrededor de la primera: …${corto(limpiar(dec.slice(Math.max(0, mu - 400), mu + 250)), 650)}…`);
     const m3 = dec.search(/"polycard"/);
     if (m3 >= 0) L.push(`- fragmento alrededor del primer "polycard": …${corto(limpiar(dec.slice(Math.max(0, m3 - 100), m3 + 700)), 800)}…`);
   }

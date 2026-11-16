@@ -1,4 +1,4 @@
-import { aPublicaciones, consultaDeFicha, consultarTodas, FUENTES, type Modo } from "./buscador";
+import { aPublicaciones, consultaDeFicha, consultarTodas, FUENTES, fuentesParaEstado, type Modo } from "./buscador";
 import { calcular } from "../calculo/filtro";
 import { formatoPesos } from "../calculo/calculo";
 import { identificar } from "../identificador/consolas";
@@ -21,11 +21,13 @@ for (const f of FUENTES) {
 $("buscar").addEventListener("click", async () => {
   const estado = $<HTMLSelectElement>("estado").value as "nuevo" | "usado";
   const modo = $<HTMLSelectElement>("modo").value as Modo;
-  const elegidas = FUENTES.filter((f) => cont.querySelector<HTMLInputElement>(`input[value="${f.id}"]`)!.checked);
+  const marcadas = FUENTES.filter((f) => cont.querySelector<HTMLInputElement>(`input[value="${f.id}"]`)!.checked);
+  const { consultar: elegidas, omitidas } = fuentesParaEstado(marcadas, estado);
   const ficha = identificar($<HTMLInputElement>("producto").value);
   const consulta = consultaDeFicha(ficha);
   if (!ficha.esConsola || !consulta) { $("estado-busqueda").textContent = "No reconocí una consola en ese título."; return; }
 
+  if (!elegidas.length) { $("estado-busqueda").textContent = "Ninguna de las fuentes elegidas vende usados."; return; }
   // Permisos de sitio: se piden ahora, con tu clic (no al instalar).
   const origenes = [...new Set(elegidas.flatMap((f) => f.origenes))];
   $("estado-busqueda").textContent = "Pidiendo permiso…";
@@ -41,7 +43,7 @@ $("buscar").addEventListener("click", async () => {
   // Solo se guardan búsquedas donde TODAS las fuentes respondieron bien (un fallo no se repite durante 24 h).
   if (!guardada && mediciones.every((m) => m.ok)) await cache.guardar(clave, { mediciones: mediciones.map((m) => ({ ...m, html: undefined, fuente: { ...m.fuente, url: undefined } })) as never });
   const total = (performance.now() - t0) / 1000;
-  $("estado-busqueda").textContent = guardada ? "Resultado desde caché (24 h)." : "Listo.";
+  $("estado-busqueda").textContent = (guardada ? "Resultado desde caché (24 h)." : "Listo.") + (omitidas.length ? ` No se consultó ${omitidas.map((f) => f.nombre).join(", ")}: no vende(n) usados.` : "");
 
   // ---- Resumen de tiempos
   const resumen = $("resumen");
