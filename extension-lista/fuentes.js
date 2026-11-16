@@ -42,10 +42,21 @@
       estado: null,
       gradoUsado: null
     };
-    if (/\bswitch\s?2\b/.test(t)) ficha.familia = "switch2";
-    else if (/\b(?:nintendo )?switch\b/.test(t)) ficha.familia = "switch";
-    else if (/\b(?:ps5|ps 5|playstation ?5|play ?station ?5)\b/.test(t)) ficha.familia = "ps5";
-    else if (/\bxbox\b.*\bseries\b|\bxbox series\b|\bseries [xs]\b/.test(t)) ficha.familia = "xbox-series";
+    const PATRONES_FAMILIA = [
+      [/\bswitch\s?2\b/, "switch2"],
+      [/\b(?:nintendo )?switch\b/, "switch"],
+      [/\b(?:ps5|ps 5|playstation ?5|play ?station ?5)\b/, "ps5"],
+      [/\bxbox\b.*\bseries\b|\bxbox series\b|\bseries [xs]\b/, "xbox-series"]
+    ];
+    let posFamilia = -1;
+    for (const [regex, fam] of PATRONES_FAMILIA) {
+      const m2 = regex.exec(t);
+      if (m2) {
+        ficha.familia = fam;
+        posFamilia = m2.index;
+        break;
+      }
+    }
     for (const [regex, motivo] of EXCLUSIONES) {
       const m2 = regex.exec(t);
       if (m2) {
@@ -56,6 +67,18 @@
     }
     if (!ficha.familia) {
       ficha.excluidoPor = "no se reconoce una consola";
+      return ficha;
+    }
+    if (!/\b(?:consola|console)\b/.test(t) && posFamilia > 0) {
+      const permitidas = /^(?:sony|microsoft|nintendo|playstation|xbox|nueva?s?|nuevo|original|oficial|pack|combo|bundle|oferta|promo|sellad[ao]|usad[ao]|reacondicionad[ao]|impecable|vendo|cambio|se|vende|excelente|barata?o?|liquido|mega|super|gran|la|el|una?|de|mi|muy|buen|estado|con|caja|y|e|en|ps|[-–|+:,.()!¡¿?•*]+|\d+)$/;
+      const sobrantes = t.slice(0, posFamilia).split(/\s+/).map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter((w) => w && !permitidas.test(w));
+      if (sobrantes.length > 0) {
+        ficha.excluidoPor = "videojuego o accesorio (el t\xEDtulo empieza con otro nombre antes de la consola)";
+        return ficha;
+      }
+    }
+    if (!/\b(?:consola|console)\b/.test(t) && /\b(?:para|compatible con|compatible|for)\s+(?:la\s+|el\s+)?(?:consola\s+)?(?:ps5|playstation|xbox|switch|nintendo)/.test(t)) {
+      ficha.excluidoPor = "accesorio o juego para la consola";
       return ficha;
     }
     ficha.esConsola = true;
@@ -524,7 +547,8 @@
       url: (q) => `https://listado.mercadolibre.com.ar/${guiones(q)}`,
       vendedor: "mercado-libre",
       fuente: "mercado-libre",
-      estadoPorDefecto: "nuevo"
+      estadoPorDefecto: "nuevo",
+      vendeUsados: true
     },
     {
       id: "fravega",
@@ -533,7 +557,8 @@
       url: (q) => `https://www.fravega.com/l/?keyword=${mas(q)}`,
       vendedor: "tienda-grande",
       fuente: "tienda",
-      estadoPorDefecto: "nuevo"
+      estadoPorDefecto: "nuevo",
+      vendeUsados: false
     },
     {
       id: "megatone",
@@ -542,7 +567,8 @@
       url: (q) => `https://www.megatone.net/resultados-busqueda/?q=${mas(q)}`,
       vendedor: "tienda-grande",
       fuente: "tienda",
-      estadoPorDefecto: "nuevo"
+      estadoPorDefecto: "nuevo",
+      vendeUsados: false
     },
     {
       id: "hardgamers",
@@ -552,9 +578,14 @@
       vendedor: "tienda-grande",
       fuente: "otra",
       estadoPorDefecto: "nuevo",
-      secundaria: true
+      secundaria: true,
+      vendeUsados: false
     }
   ];
+  function fuentesParaEstado(fuentes, estado) {
+    if (estado === "nuevo") return { consultar: fuentes, omitidas: [] };
+    return { consultar: fuentes.filter((f) => f.vendeUsados), omitidas: fuentes.filter((f) => !f.vendeUsados) };
+  }
   function consultaDeFicha(f) {
     const base = f.familia === "ps5" ? "ps5" : f.familia === "xbox-series" ? "xbox series" : f.familia === "switch2" ? "nintendo switch 2" : f.familia === "switch" ? "nintendo switch" : "";
     const modelo = f.modelo && !["standard", "original"].includes(f.modelo) ? f.modelo : "";
@@ -804,7 +835,7 @@
   function diagnosticarResultados(html, consulta, urlPedida, urlFinal) {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const L = [];
-    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 18:39 UTC \xB7 8c2b261" : "pruebas"})`);
+    L.push(`# DIAGN\xD3STICO DE FUENTE (versi\xF3n ${true ? "2026-11-16 18:48 UTC \xB7 46d8a47" : "pruebas"})`);
     L.push(`pedida: ${urlPedida}`);
     if (urlFinal && urlFinal !== urlPedida) L.push(`final (tras redirecciones): ${urlFinal}`);
     L.push(`tama\xF1o: ${(html.length / 1024).toFixed(0)} KB | title: ${corto(doc.title, 100)}`);
@@ -845,6 +876,10 @@
       L.push(`- apariciones: "polycard"=${(dec.match(/"polycard"/g) ?? []).length}, "components"=${(dec.match(/"components"/g) ?? []).length}, "current_price"=${(dec.match(/"current_price"/g) ?? []).length}, "title"=${(dec.match(/"title"/g) ?? []).length}`);
       const m2 = dec.search(/"current_price"/);
       if (m2 >= 0) L.push(`- fragmento alrededor del primer precio: \u2026${corto(limpiar(dec.slice(Math.max(0, m2 - 900), m2 + 500)), 1500)}\u2026`);
+      const usados = Array.from(dec.matchAll(/usado|reacondicionad/gi)).length;
+      L.push(`- apariciones de "usado"/"reacondicionado": ${usados}`);
+      const mu = dec.search(/usado|reacondicionad/i);
+      if (mu >= 0) L.push(`- fragmento alrededor de la primera: \u2026${corto(limpiar(dec.slice(Math.max(0, mu - 400), mu + 250)), 650)}\u2026`);
       const m3 = dec.search(/"polycard"/);
       if (m3 >= 0) L.push(`- fragmento alrededor del primer "polycard": \u2026${corto(limpiar(dec.slice(Math.max(0, m3 - 100), m3 + 700)), 800)}\u2026`);
     }
@@ -906,7 +941,7 @@
     return d.innerHTML;
   };
   var cache = crearCache(almacenChrome);
-  $("version").textContent = "2026-11-16 18:39 UTC \xB7 8c2b261";
+  $("version").textContent = "2026-11-16 18:48 UTC \xB7 46d8a47";
   var cont = $("fuentes");
   for (const f of FUENTES) {
     const l = document.createElement("label");
@@ -916,11 +951,16 @@
   $("buscar").addEventListener("click", async () => {
     const estado = $("estado").value;
     const modo = $("modo").value;
-    const elegidas = FUENTES.filter((f) => cont.querySelector(`input[value="${f.id}"]`).checked);
+    const marcadas = FUENTES.filter((f) => cont.querySelector(`input[value="${f.id}"]`).checked);
+    const { consultar: elegidas, omitidas } = fuentesParaEstado(marcadas, estado);
     const ficha = identificar($("producto").value);
     const consulta = consultaDeFicha(ficha);
     if (!ficha.esConsola || !consulta) {
       $("estado-busqueda").textContent = "No reconoc\xED una consola en ese t\xEDtulo.";
+      return;
+    }
+    if (!elegidas.length) {
+      $("estado-busqueda").textContent = "Ninguna de las fuentes elegidas vende usados.";
       return;
     }
     const origenes = [...new Set(elegidas.flatMap((f) => f.origenes))];
@@ -938,7 +978,7 @@
     const mediciones = guardada?.mediciones ?? await consultarTodas(elegidas, consulta, modo);
     if (!guardada && mediciones.every((m) => m.ok)) await cache.guardar(clave, { mediciones: mediciones.map((m) => ({ ...m, html: void 0, fuente: { ...m.fuente, url: void 0 } })) });
     const total = (performance.now() - t0) / 1e3;
-    $("estado-busqueda").textContent = guardada ? "Resultado desde cach\xE9 (24 h)." : "Listo.";
+    $("estado-busqueda").textContent = (guardada ? "Resultado desde cach\xE9 (24 h)." : "Listo.") + (omitidas.length ? ` No se consult\xF3 ${omitidas.map((f) => f.nombre).join(", ")}: no vende(n) usados.` : "");
     const resumen = $("resumen");
     resumen.hidden = false;
     resumen.innerHTML = `<b>Tiempo total: <span class="${total <= 10 ? "ok" : "mal"}">${total.toFixed(1)} s</span></b> (criterio: 10 s o menos)${guardada ? " \xB7 desde cach\xE9" : ""}<br>
